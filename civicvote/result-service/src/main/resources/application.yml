@@ -6,7 +6,7 @@ spring:
     name: RESULT-SERVICE
 
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:5432/civicvote_result
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/civicvote_result
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver

@@ -43,7 +43,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/elections/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/elections/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/elections/*/candidates").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/elections/*/status").permitAll()
+                .requestMatchers(HttpMethod.GET, "/elections/*/candidates").permitAll()
                 .requestMatchers(HttpMethod.GET, "/elections/**").authenticated()
+                .requestMatchers("/actuator/**").permitAll()
                 .anyRequest().authenticated()
             )
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

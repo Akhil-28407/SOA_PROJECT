@@ -125,4 +125,33 @@ class ElectionServiceTest {
 
         assertEquals(ElectionStatus.ACTIVE, status);
     }
+
+    @Test
+    @DisplayName("Add candidate to non-existent election throws ElectionNotFoundException")
+    void addCandidate_ElectionNotFound_ThrowsException() {
+        when(electionRepository.findById(999L)).thenReturn(Optional.empty());
+
+        CandidateRequest req = new CandidateRequest();
+        req.setCandidateName("Jane Doe");
+
+        assertThrows(ElectionNotFoundException.class, () -> electionService.addCandidate(999L, req));
+        verify(candidateRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Get candidates of non-existent election throws ElectionNotFoundException")
+    void getCandidates_ElectionNotFound_ThrowsException() {
+        when(electionRepository.existsById(999L)).thenReturn(false);
+
+        assertThrows(ElectionNotFoundException.class, () -> electionService.getCandidates(999L));
+    }
+
+    @Test
+    @DisplayName("Delete election throws ElectionNotFoundException when election not found")
+    void deleteElection_NotFound_ThrowsException() {
+        when(electionRepository.existsById(999L)).thenReturn(false);
+
+        assertThrows(ElectionNotFoundException.class, () -> electionService.deleteElection(999L));
+        verify(electionRepository, never()).deleteById(any());
+    }
 }

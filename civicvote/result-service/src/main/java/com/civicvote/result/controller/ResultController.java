@@ -3,6 +3,7 @@ package com.civicvote.result.controller;
 import com.civicvote.result.dto.ResultResponse;
 import com.civicvote.result.dto.VoteEvent;
 import com.civicvote.result.service.ResultService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -26,7 +27,7 @@ public class ResultController {
      * NO voter identity is received or stored.
      */
     @PostMapping("/vote")
-    public ResponseEntity<Map<String, String>> recordVote(@RequestBody VoteEvent event) {
+    public ResponseEntity<Map<String, String>> recordVote(@Valid @RequestBody VoteEvent event) {
         resultService.recordVote(event);
         return ResponseEntity.ok(Map.of("status", "recorded"));
     }

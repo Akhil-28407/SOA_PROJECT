@@ -1,4 +1,4 @@
-# Microservice Architecture & Service Discovery Specification
+    # Microservice Architecture & Service Discovery Specification
 
 ## CivicVote Technologies — Decoupled Microservices Architecture
 

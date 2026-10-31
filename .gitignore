@@ -1,0 +1,12 @@
+target/
+**/target/
+logs/
+**/logs/
+pids/
+**/pids/
+*.log
+.DS_Store
+.vscode/
+.idea/
+*.class
+

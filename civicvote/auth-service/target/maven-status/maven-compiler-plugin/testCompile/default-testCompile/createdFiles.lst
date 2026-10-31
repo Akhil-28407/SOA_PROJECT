@@ -1,2 +1,3 @@
-com/civicvote/auth/service/AuthServiceTest.class
 com/civicvote/auth/security/JwtUtilTest.class
+com/civicvote/auth/service/AuthServiceTest.class
+com/civicvote/auth/controller/AuthControllerTest.class

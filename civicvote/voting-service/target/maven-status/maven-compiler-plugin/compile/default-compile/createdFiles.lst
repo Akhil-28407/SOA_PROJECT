@@ -1,5 +1,6 @@
 com/civicvote/voting/dto/VoteRequest.class
 com/civicvote/voting/client/ElectionServiceClient.class
+com/civicvote/voting/config/FeignConfig.class
 com/civicvote/voting/client/ResultServiceClient.class
 com/civicvote/voting/exception/ElectionNotActiveException.class
 com/civicvote/voting/security/JwtUtil.class

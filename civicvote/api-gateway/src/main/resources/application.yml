@@ -1,0 +1,89 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: API-GATEWAY
+
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+      routes:
+        # Auth Service Routes (Direct + API Prefixed)
+        - id: auth-service-direct
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/auth/**
+        - id: auth-service-api
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - RewritePath=/api/auth(?<segment>/?.*), /auth$\{segment}
+
+        # Election Service Routes (Direct + API Prefixed)
+        - id: election-service-direct
+          uri: lb://ELECTION-SERVICE
+          predicates:
+            - Path=/elections/**
+        - id: election-service-api
+          uri: lb://ELECTION-SERVICE
+          predicates:
+            - Path=/api/elections/**
+          filters:
+            - RewritePath=/api/elections(?<segment>/?.*), /elections$\{segment}
+
+        # Voting Service Routes (Direct + API Prefixed)
+        - id: voting-service-direct
+          uri: lb://VOTING-SERVICE
+          predicates:
+            - Path=/votes/**
+        - id: voting-service-api
+          uri: lb://VOTING-SERVICE
+          predicates:
+            - Path=/api/votes/**
+          filters:
+            - RewritePath=/api/votes(?<segment>/?.*), /votes$\{segment}
+
+        # Result Service Routes (Direct + API Prefixed)
+        - id: result-service-direct
+          uri: lb://RESULT-SERVICE
+          predicates:
+            - Path=/results/**
+        - id: result-service-api
+          uri: lb://RESULT-SERVICE
+          predicates:
+            - Path=/api/results/**
+          filters:
+            - RewritePath=/api/results(?<segment>/?.*), /results$\{segment}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://${EUREKA_HOST:localhost}:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+jwt:
+  secret: ${JWT_SECRET:civicvote-super-secret-key-that-is-at-least-256-bits-long-for-hs256}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+

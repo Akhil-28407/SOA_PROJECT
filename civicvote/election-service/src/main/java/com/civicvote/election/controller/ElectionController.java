@@ -6,6 +6,7 @@ import com.civicvote.election.service.ElectionService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -24,8 +25,9 @@ public class ElectionController {
     @PostMapping
     public ResponseEntity<ElectionResponse> createElection(
             @Valid @RequestBody ElectionRequest request,
-            @RequestHeader(value = "X-User-Role", required = false) String role) {
-        validateAdminRole(role);
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            Authentication authentication) {
+        validateAdminRole(role, authentication);
         ElectionResponse response = electionService.createElection(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -44,16 +46,18 @@ public class ElectionController {
     public ResponseEntity<ElectionResponse> updateElection(
             @PathVariable Long id,
             @Valid @RequestBody ElectionRequest request,
-            @RequestHeader(value = "X-User-Role", required = false) String role) {
-        validateAdminRole(role);
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            Authentication authentication) {
+        validateAdminRole(role, authentication);
         return ResponseEntity.ok(electionService.updateElection(id, request));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteElection(
             @PathVariable Long id,
-            @RequestHeader(value = "X-User-Role", required = false) String role) {
-        validateAdminRole(role);
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            Authentication authentication) {
+        validateAdminRole(role, authentication);
         electionService.deleteElection(id);
         return ResponseEntity.noContent().build();
     }
@@ -62,8 +66,9 @@ public class ElectionController {
     public ResponseEntity<CandidateResponse> addCandidate(
             @PathVariable Long id,
             @Valid @RequestBody CandidateRequest request,
-            @RequestHeader(value = "X-User-Role", required = false) String role) {
-        validateAdminRole(role);
+            @RequestHeader(value = "X-User-Role", required = false) String role,
+            Authentication authentication) {
+        validateAdminRole(role, authentication);
         CandidateResponse response = electionService.addCandidate(id, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
@@ -82,9 +87,14 @@ public class ElectionController {
         ));
     }
 
-    private void validateAdminRole(String role) {
-        if (role == null || !role.equals("ADMIN")) {
-            throw new org.springframework.security.access.AccessDeniedException("Admin access required");
+    private void validateAdminRole(String role, Authentication authentication) {
+        if (authentication != null && authentication.getAuthorities() != null &&
+                authentication.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+            return;
         }
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            return;
+        }
+        throw new org.springframework.security.access.AccessDeniedException("Admin access required");
     }
 }
