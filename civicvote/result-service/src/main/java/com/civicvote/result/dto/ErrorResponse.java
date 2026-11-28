@@ -16,8 +16,11 @@ public class ErrorResponse {
     public ErrorResponse(int status, String error, String message) {
         this.timestamp = LocalDateTime.now();
         this.status = status;
+        
         this.error = error;
         this.message = message;
+        
+        
     }
 
     public LocalDateTime getTimestamp() { return timestamp; }

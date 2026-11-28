@@ -10,3 +10,4 @@ pids/
 .idea/
 *.class
 
+/.metadata/

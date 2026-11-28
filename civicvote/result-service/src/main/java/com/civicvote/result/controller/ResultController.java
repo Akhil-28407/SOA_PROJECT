@@ -29,6 +29,7 @@ public class ResultController {
     @PostMapping("/vote")
     public ResponseEntity<Map<String, String>> recordVote(@Valid @RequestBody VoteEvent event) {
         resultService.recordVote(event);
+        
         return ResponseEntity.ok(Map.of("status", "recorded"));
     }
 
@@ -36,6 +37,7 @@ public class ResultController {
     public ResponseEntity<List<ResultResponse>> getResults(@PathVariable Long electionId) {
         List<ResultResponse> results = resultService.getResults(electionId);
         return ResponseEntity.ok(results);
+        
     }
 
     @GetMapping("/{electionId}/winner")
@@ -43,6 +45,7 @@ public class ResultController {
         ResultResponse winner = resultService.getWinner(electionId);
         if (winner == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
+            		
                     .body(Map.of("message", "No votes recorded for this election"));
         }
         return ResponseEntity.ok(winner);
