@@ -9,7 +9,7 @@ pids/
 .vscode/
 .idea/
 *.class
-
+/.metadata/
 
 # Local runtime / secrets
 *.pid
