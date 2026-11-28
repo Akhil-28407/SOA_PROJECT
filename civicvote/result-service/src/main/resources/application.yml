@@ -15,6 +15,7 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: false
+    open-in-view: false            # no lazy loading outside @Transactional service methods
     properties:
       hibernate:
         format_sql: true
@@ -24,10 +25,65 @@ eureka:
   client:
     service-url:
       defaultZone: http://${EUREKA_HOST:localhost}:8761/eureka/
+    healthcheck:
+      enabled: true                # actuator health (incl. DB) is reported to Eureka
+    registry-fetch-interval-seconds: 10
   instance:
     prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    metadata-map:
+      version: 1.0.0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
 
 jwt:
   secret: ${JWT_SECRET:civicvote-super-secret-key-that-is-at-least-256-bits-long-for-hs256}
   expiration: ${JWT_EXPIRATION:86400000}
+  issuer: civicvote-auth-service
 
+
+# ---------------- Inter-service communication (OpenFeign + Resilience4j) ----------------
+spring.cloud:
+  openfeign:
+    circuitbreaker:
+      enabled: true                 # every Feign client method is wrapped in a circuit breaker
+    client:
+      config:
+        default:
+          connectTimeout: 2000
+          readTimeout: 5000
+  circuitbreaker:
+    resilience4j:
+      disable-thread-pool: true     # run Feign calls on the request thread (keeps request context)
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50          # open the circuit when >=50% of the last calls failed
+        wait-duration-in-open-state: 15s    # fail fast for 15s, then probe again (HALF_OPEN)
+        permitted-number-of-calls-in-half-open-state: 3
+        automatic-transition-from-open-to-half-open-enabled: true
+        ignore-exceptions:                  # business errors (404/422) are NOT infrastructure failures
+          - com.civicvote.result.exception.ResourceNotFoundException
+          - com.civicvote.result.exception.BusinessRuleException
+  timelimiter:
+    configs:
+      default:
+        timeout-duration: 6s
+
+# Only callers presenting this key (the Voting Service) may POST /results/vote
+app:
+  internal-api-key: ${INTERNAL_API_KEY:civicvote-internal-service-key-change-me}

@@ -473,8 +473,8 @@
             <label>Role</label>
             <select id="regRole">
               <option value="VOTER">VOTER (Vote & Browse)</option>
-              <option value="ADMIN">ADMIN (Full Election Management)</option>
             </select>
+            <small style="color: var(--text-muted);">ADMIN accounts cannot self-register. Use the seeded admin (Admin Demo button) — admins can promote users via <code>PATCH /users/{id}/role</code>.</small>
           </div>
           <button type="submit" class="btn btn-success" style="width: 100%;">Create Account</button>
         </form>
@@ -837,6 +837,29 @@
       return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
+    // Every API response uses the standard envelope {success, status, message, data, errors, path}.
+    async function readApi(res) {
+      let body = null;
+      try { body = await res.json(); } catch (e) { body = null; }
+      if (body && typeof body === "object" && "success" in body) {
+        return { ok: res.ok, status: res.status, data: body.data, message: body.message, errors: body.errors, raw: body };
+      }
+      return { ok: res.ok, status: res.status, data: body, message: body && body.message, errors: null, raw: body };
+    }
+
+    function errorText(api) {
+      let msg = api.message || `HTTP ${api.status}`;
+      if (api.errors) {
+        msg += "\n" + Object.entries(api.errors).map(([k, v]) => `• ${k}: ${v}`).join("\n");
+      }
+      return msg;
+    }
+
+    // Paged endpoints return {content: [...], page, size, totalElements...}
+    function asList(d) {
+      return Array.isArray(d) ? d : (d && Array.isArray(d.content) ? d.content : []);
+    }
+
     // Ping Gateway Health
     async function checkGatewayHealth() {
       try {
@@ -866,14 +889,15 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        logToConsole("POST", "/auth/register", res.status, JSON.stringify(data));
+        const api = await readApi(res);
+        const data = api.data || {};
+        logToConsole("POST", "/auth/register", res.status, JSON.stringify(api.raw));
 
         if (res.ok) {
           alert(`Registration successful for ${data.username}! You are now logged in as ${data.role}.`);
           saveSession(data);
         } else {
-          alert(`Registration Failed: ${data.message || data.error}`);
+          alert(`Registration Failed: ${errorText(api)}`);
         }
       } catch (err) {
         logToConsole("POST", "/auth/register", 500, err.message);
@@ -894,14 +918,15 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        logToConsole("POST", "/auth/login", res.status, JSON.stringify(data));
+        const api = await readApi(res);
+        const data = api.data || {};
+        logToConsole("POST", "/auth/login", res.status, JSON.stringify(api.raw));
 
         if (res.ok) {
           alert(`Welcome back, ${data.username}! Role: ${data.role}`);
           saveSession(data);
         } else {
-          alert(`Login Failed: ${data.message || data.error}`);
+          alert(`Login Failed: ${errorText(api)}`);
         }
       } catch (err) {
         logToConsole("POST", "/auth/login", 500, err.message);
@@ -962,9 +987,6 @@
       if (currentToken) {
         headers["Authorization"] = `Bearer ${currentToken}`;
       }
-      if (currentUser && currentUser.role) {
-        headers["X-User-Role"] = currentUser.role;
-      }
       return headers;
     }
 
@@ -993,8 +1015,9 @@
           headers: getAuthHeaders(),
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        logToConsole("POST", "/elections", res.status, JSON.stringify(data));
+        const api = await readApi(res);
+        const data = api.data || {};
+        logToConsole("POST", "/elections", res.status, JSON.stringify(api.raw));
 
         if (res.ok) {
           alert(`Election "${data.title}" successfully created!`);
@@ -1002,7 +1025,7 @@
           document.getElementById("elDesc").value = "";
           loadElections();
         } else {
-          alert(`Failed to create election: ${data.message || data.error}`);
+          alert(`Failed to create election: ${errorText(api)}`);
         }
       } catch (err) {
         logToConsole("POST", "/elections", 500, err.message);
@@ -1013,11 +1036,12 @@
     // READ Elections
     async function loadElections() {
       try {
-        const res = await fetch(`${getBaseUrl()}/elections`, {
+        const res = await fetch(`${getBaseUrl()}/elections?size=100`, {
           headers: getAuthHeaders()
         });
-        const data = await res.json();
-        logToConsole("GET", "/elections", res.status, `Retrieved ${data.length || 0} elections`);
+        const listApi = await readApi(res);
+        const data = asList(listApi.data);
+        logToConsole("GET", "/elections", res.status, res.ok ? `Retrieved ${data.length} elections` : errorText(listApi));
 
         const tbody = document.getElementById("electionsTableBody");
         tbody.innerHTML = "";
@@ -1105,15 +1129,16 @@
           headers: getAuthHeaders(),
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        logToConsole("PUT", `/elections/${id}`, res.status, JSON.stringify(data));
+        const api = await readApi(res);
+        const data = api.data || {};
+        logToConsole("PUT", `/elections/${id}`, res.status, JSON.stringify(api.raw));
 
         if (res.ok) {
           alert(`Election #${id} updated successfully!`);
           closeEditDialog();
           loadElections();
         } else {
-          alert(`Update failed: ${data.message || data.error}`);
+          alert(`Update failed: ${errorText(api)}`);
         }
       } catch (err) {
         logToConsole("PUT", `/elections/${id}`, 500, err.message);
@@ -1138,8 +1163,8 @@
           alert(`Election #${electionId} deleted successfully.`);
           loadElections();
         } else {
-          const errData = await res.json().catch(() => ({}));
-          alert(`Failed to delete: ${errData.message || 'Access Denied'}`);
+          const errData = await readApi(res);
+          alert(`Failed to delete: ${errorText(errData)}`);
         }
       } catch (err) {
         logToConsole("DELETE", `/elections/${electionId}`, 500, err.message);
@@ -1173,15 +1198,16 @@
           headers: getAuthHeaders(),
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        logToConsole("POST", `/elections/${electionId}/candidates`, res.status, JSON.stringify(data));
+        const api = await readApi(res);
+        const data = api.data || {};
+        logToConsole("POST", `/elections/${electionId}/candidates`, res.status, JSON.stringify(api.raw));
 
         if (res.ok) {
           alert(`Candidate "${data.candidateName}" added to Election #${electionId}!`);
           closeAddCandidateDialog();
           loadElections();
         } else {
-          alert(`Failed to add candidate: ${data.message || data.error}`);
+          alert(`Failed to add candidate: ${errorText(api)}`);
         }
       } catch (err) {
         logToConsole("POST", `/elections/${electionId}/candidates`, 500, err.message);
@@ -1199,8 +1225,8 @@
 
       // Fetch fresh elections list
       try {
-        const res = await fetch(`${getBaseUrl()}/elections`, { headers: getAuthHeaders() });
-        const elections = await res.json();
+        const res = await fetch(`${getBaseUrl()}/elections?size=100`, { headers: getAuthHeaders() });
+        const elections = asList((await readApi(res)).data);
         allElections = elections;
 
         elections.forEach(el => {
@@ -1232,7 +1258,7 @@
           const statusRes = await fetch(`${getBaseUrl()}/votes/status/${electionId}`, {
             headers: getAuthHeaders()
           });
-          const statusData = await statusRes.json();
+          const statusData = (await readApi(statusRes)).data || {};
           logToConsole("GET", `/votes/status/${electionId}`, statusRes.status, JSON.stringify(statusData));
 
           statusAlert.style.display = "block";
@@ -1257,7 +1283,7 @@
         const res = await fetch(`${getBaseUrl()}/elections/${electionId}/candidates`, {
           headers: getAuthHeaders()
         });
-        const candidates = await res.json();
+        const candidates = asList((await readApi(res)).data);
         logToConsole("GET", `/elections/${electionId}/candidates`, res.status, `Loaded ${candidates.length} candidates`);
 
         if (!Array.isArray(candidates) || candidates.length === 0) {
@@ -1314,16 +1340,17 @@
           headers: getAuthHeaders(),
           body: JSON.stringify(payload)
         });
-        const data = await res.json();
-        logToConsole("POST", "/votes", res.status, JSON.stringify(data));
+        const api = await readApi(res);
+        const data = api.data || {};
+        logToConsole("POST", "/votes", res.status, JSON.stringify(api.raw));
 
         if (res.status === 201) {
-          alert(`🎉 SUCCESS! Your vote (Vote ID: #${data.voteId}) has been recorded anonymously and securely!`);
+          alert(`🎉 SUCCESS! Your vote (Vote ID: #${data.voteId}) has been recorded anonymously and securely!\n\nReceipt (SHA-256 ledger hash):\n${data.receipt}`);
           onVoteElectionChanged();
         } else if (res.status === 409) {
-          alert(`🛑 DUPLICATE VOTE REJECTED: ${data.message || 'You have already voted in this election!'}`);
+          alert(`🛑 DUPLICATE VOTE REJECTED: ${api.message || 'You have already voted in this election!'}`);
         } else {
-          alert(`Vote Rejected (HTTP ${res.status}): ${data.message || data.error}`);
+          alert(`Vote Rejected (HTTP ${res.status}): ${errorText(api)}`);
         }
       } catch (err) {
         logToConsole("POST", "/votes", 500, err.message);
@@ -1340,8 +1367,8 @@
       select.innerHTML = '<option value="">-- Choose Election --</option>';
 
       try {
-        const res = await fetch(`${getBaseUrl()}/elections`, { headers: getAuthHeaders() });
-        const elections = await res.json();
+        const res = await fetch(`${getBaseUrl()}/elections?size=100`, { headers: getAuthHeaders() });
+        const elections = asList((await readApi(res)).data);
         allElections = elections;
 
         elections.forEach(el => {
@@ -1369,8 +1396,15 @@
       // Fetch Results
       try {
         const res = await fetch(`${getBaseUrl()}/results/${electionId}`, { headers: getAuthHeaders() });
-        const results = await res.json();
-        logToConsole("GET", `/results/${electionId}`, res.status, JSON.stringify(results));
+        const resultsApi = await readApi(res);
+        const results = asList(resultsApi.data);
+        logToConsole("GET", `/results/${electionId}`, res.status, JSON.stringify(resultsApi.raw));
+
+        if (!res.ok) {
+          resultsContainer.innerHTML = `<p style="color: var(--warning); text-align: center; padding: 20px;">🔒 ${escapeHtml(resultsApi.message)}</p>`;
+          winnerBanner.style.display = "none";
+          return;
+        }
 
         if (!Array.isArray(results) || results.length === 0) {
           resultsContainer.innerHTML = `<p style="color: var(--text-muted); text-align: center; padding: 20px;">No votes have been cast in this election yet.</p>`;
@@ -1397,7 +1431,7 @@
         // Fetch Winner
         const winnerRes = await fetch(`${getBaseUrl()}/results/${electionId}/winner`, { headers: getAuthHeaders() });
         if (winnerRes.ok) {
-          const winnerData = await winnerRes.json();
+          const winnerData = (await readApi(winnerRes)).data;
           logToConsole("GET", `/results/${electionId}/winner`, winnerRes.status, JSON.stringify(winnerData));
           winnerBanner.style.display = "block";
           document.getElementById("winnerName").textContent = winnerData.candidateName;

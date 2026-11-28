@@ -14,6 +14,8 @@ public class ElectionResponse {
     private ElectionStatus status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private int candidateCount;
+    private long version;
     private List<CandidateResponse> candidates;
 
     public ElectionResponse() {}
@@ -41,6 +43,12 @@ public class ElectionResponse {
 
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public int getCandidateCount() { return candidateCount; }
+    public void setCandidateCount(int candidateCount) { this.candidateCount = candidateCount; }
+
+    public long getVersion() { return version; }
+    public void setVersion(long version) { this.version = version; }
 
     public List<CandidateResponse> getCandidates() { return candidates; }
     public void setCandidates(List<CandidateResponse> candidates) { this.candidates = candidates; }

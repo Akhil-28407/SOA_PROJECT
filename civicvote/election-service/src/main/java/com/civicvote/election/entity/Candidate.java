@@ -3,8 +3,14 @@ package com.civicvote.election.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
+/**
+ * Candidate — owning side of the Election (1) <-> Candidate (N) relationship.
+ * The foreign key election_id lives in this table. A candidate name is unique within an election.
+ */
 @Entity
-@Table(name = "candidates")
+@Table(name = "candidates",
+        uniqueConstraints = @UniqueConstraint(name = "uk_candidate_election_name", columnNames = {"election_id", "name"}),
+        indexes = @Index(name = "idx_candidates_election", columnList = "election_id"))
 public class Candidate {
 
     @Id
@@ -12,8 +18,9 @@ public class Candidate {
     @Column(name = "id")
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "election_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "election_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_candidate_election"))
     private Election election;
 
     @Column(name = "name", nullable = false, length = 100)
@@ -30,7 +37,6 @@ public class Candidate {
         this.createdAt = LocalDateTime.now();
     }
 
-    // Constructors
     public Candidate() {}
 
     public Candidate(String name, String description, Election election) {
@@ -39,7 +45,6 @@ public class Candidate {
         this.election = election;
     }
 
-    // Getters and Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
 

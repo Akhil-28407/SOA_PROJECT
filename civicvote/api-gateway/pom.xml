@@ -86,5 +86,31 @@
             </plugin>
         </plugins>
     </build>
-</project>
 
+    <!-- macOS only: native DNS resolver for Netty (removes the startup ERROR
+         "Unable to load io.netty.resolver.dns.macos.MacOSDnsServerAddressStreamProvider").
+         Activated automatically on macOS only, so Linux/Windows/CI builds are unaffected. -->
+    <profiles>
+        <profile>
+            <id>macos</id>
+            <activation>
+                <os><family>mac</family></os>
+            </activation>
+            <dependencies>
+                <!-- Netty picks the jar matching the CPU (Apple Silicon or Intel) at runtime -->
+                <dependency>
+                    <groupId>io.netty</groupId>
+                    <artifactId>netty-resolver-dns-native-macos</artifactId>
+                    <classifier>osx-aarch_64</classifier>
+                    <scope>runtime</scope>
+                </dependency>
+                <dependency>
+                    <groupId>io.netty</groupId>
+                    <artifactId>netty-resolver-dns-native-macos</artifactId>
+                    <classifier>osx-x86_64</classifier>
+                    <scope>runtime</scope>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
+</project>

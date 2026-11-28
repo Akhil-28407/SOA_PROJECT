@@ -6,10 +6,17 @@ spring:
     name: EUREKA-SERVER
 
 eureka:
+  instance:
+    hostname: localhost
   client:
-    register-with-eureka: false
+    register-with-eureka: false     # the registry does not register with itself
     fetch-registry: false
     service-url:
       defaultZone: http://localhost:8761/eureka/
   server:
+    # Dev setting: evict instances that stop heart-beating instead of keeping them "just in case".
+    # In production self-preservation stays ON to survive network partitions.
     enable-self-preservation: false
+    eviction-interval-timer-in-ms: 5000          # scan for expired leases every 5s
+    response-cache-update-interval-ms: 5000      # clients see registry changes within ~5s
+    wait-time-in-ms-when-sync-empty: 0

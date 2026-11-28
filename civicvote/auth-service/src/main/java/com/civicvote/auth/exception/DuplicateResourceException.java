@@ -1,6 +1,7 @@
 package com.civicvote.auth.exception;
 
-public class DuplicateResourceException extends RuntimeException {
+/** 409 — email or username already registered. */
+public class DuplicateResourceException extends ConflictException {
     public DuplicateResourceException(String message) {
         super(message);
     }

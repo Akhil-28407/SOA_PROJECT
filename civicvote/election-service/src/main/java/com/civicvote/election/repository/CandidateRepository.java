@@ -7,14 +7,22 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface CandidateRepository extends JpaRepository<Candidate, Long> {
 
-    @Query("SELECT c FROM Candidate c WHERE c.election.id = :electionId")
-    List<Candidate> findByElectionId(@Param("electionId") Long electionId);
+    /** Derived query traversing the relationship: candidate.election.id */
+    List<Candidate> findByElectionIdOrderByIdAsc(Long electionId);
 
-    default List<Candidate> findByElection_ElectionId(Long electionId) {
-        return findByElectionId(electionId);
-    }
+    Optional<Candidate> findByIdAndElectionId(Long id, Long electionId);
+
+    boolean existsByElectionIdAndNameIgnoreCase(Long electionId, String name);
+
+    boolean existsByElectionIdAndNameIgnoreCaseAndIdNot(Long electionId, String name, Long id);
+
+    long countByElectionId(Long electionId);
+
+    @Query("SELECT c FROM Candidate c JOIN FETCH c.election e WHERE e.id = :electionId ORDER BY c.id")
+    List<Candidate> findAllWithElection(@Param("electionId") Long electionId);
 }

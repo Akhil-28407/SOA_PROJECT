@@ -30,6 +30,7 @@ class JwtUtilTest {
         return Jwts.builder()
                 .claims(Map.of("userId", userId, "username", username, "role", role))
                 .subject(username + "@civicvote.edu")
+                .issuer("civicvote-auth-service")
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + expirationDeltaMs))
                 .signWith(secretKey)
@@ -58,5 +59,30 @@ class JwtUtilTest {
     void testCorruptedToken() {
         assertFalse(jwtUtil.isTokenValid("invalid.token.structure"));
     }
-}
 
+    @Test
+    @DisplayName("Token from a different issuer is rejected")
+    void testWrongIssuerRejected() {
+        String token = Jwts.builder()
+                .claims(Map.of("userId", 1L, "username", "x", "role", "ADMIN"))
+                .issuer("some-other-system")
+                .expiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(secretKey)
+                .compact();
+        assertFalse(jwtUtil.isTokenValid(token));
+    }
+
+    @Test
+    @DisplayName("Token signed with a different key (forged) is rejected")
+    void testForgedSignatureRejected() {
+        SecretKey attackerKey = Keys.hmacShaKeyFor(
+                "attacker-key-attacker-key-attacker-key-attacker-key-123456".getBytes(StandardCharsets.UTF_8));
+        String token = Jwts.builder()
+                .claims(Map.of("userId", 1L, "username", "x", "role", "ADMIN"))
+                .issuer("civicvote-auth-service")
+                .expiration(new Date(System.currentTimeMillis() + 60000))
+                .signWith(attackerKey)
+                .compact();
+        assertFalse(jwtUtil.isTokenValid(token));
+    }
+}

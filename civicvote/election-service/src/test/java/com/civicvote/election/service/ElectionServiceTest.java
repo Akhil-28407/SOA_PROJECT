@@ -1,16 +1,18 @@
 package com.civicvote.election.service;
 
 import com.civicvote.election.dto.CandidateRequest;
-import com.civicvote.election.dto.CandidateResponse;
+import com.civicvote.election.dto.ElectionPatchRequest;
 import com.civicvote.election.dto.ElectionRequest;
 import com.civicvote.election.dto.ElectionResponse;
 import com.civicvote.election.entity.Candidate;
 import com.civicvote.election.entity.Election;
 import com.civicvote.election.entity.ElectionStatus;
+import com.civicvote.election.exception.BusinessRuleException;
+import com.civicvote.election.exception.CandidateNotFoundException;
+import com.civicvote.election.exception.ConflictException;
 import com.civicvote.election.exception.ElectionNotFoundException;
 import com.civicvote.election.repository.CandidateRepository;
 import com.civicvote.election.repository.ElectionRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,136 +24,169 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Election Service — Core Business Logic Tests")
+@DisplayName("Election Service — business rules & tamper-resistance")
 class ElectionServiceTest {
 
-    @Mock
-    private ElectionRepository electionRepository;
+    @Mock private ElectionRepository electionRepository;
+    @Mock private CandidateRepository candidateRepository;
 
-    @Mock
-    private CandidateRepository candidateRepository;
+    @InjectMocks private ElectionService electionService;
 
-    @InjectMocks
-    private ElectionService electionService;
+    private Election election(long id, ElectionStatus status) {
+        Election e = new Election();
+        e.setId(id);
+        e.setTitle("Election " + id);
+        LocalDateTime now = LocalDateTime.now();
+        switch (status) {
+            case UPCOMING -> { e.setStartDate(now.plusDays(1)); e.setEndDate(now.plusDays(2)); }
+            case ACTIVE -> { e.setStartDate(now.minusDays(1)); e.setEndDate(now.plusDays(1)); }
+            case CLOSED -> { e.setStartDate(now.minusDays(2)); e.setEndDate(now.minusDays(1)); }
+        }
+        return e;
+    }
 
-    private Election election;
-    private ElectionRequest electionRequest;
-    private static final Long ELECTION_ID = 1L;
-
-    @BeforeEach
-    void setUp() {
-        election = new Election();
-        election.setElectionId(ELECTION_ID);
-        election.setTitle("Student Union 2026");
-        election.setDescription("Annual elections");
-        election.setStartDate(LocalDateTime.now().minusDays(1));
-        election.setEndDate(LocalDateTime.now().plusDays(2));
-
-        electionRequest = new ElectionRequest();
-        electionRequest.setTitle("Student Union 2026");
-        electionRequest.setDescription("Annual elections");
-        electionRequest.setStartDate(LocalDateTime.now().minusDays(1));
-        electionRequest.setEndDate(LocalDateTime.now().plusDays(2));
+    private ElectionRequest request(LocalDateTime start, LocalDateTime end) {
+        ElectionRequest r = new ElectionRequest();
+        r.setTitle("Student Union");
+        r.setStartDate(start);
+        r.setEndDate(end);
+        return r;
     }
 
     @Test
-    @DisplayName("Create election saves election and returns response")
-    void createElection_Success() {
-        when(electionRepository.save(any(Election.class))).thenReturn(election);
+    @DisplayName("Create election saves and maps the response")
+    void create_Valid() {
+        when(electionRepository.existsByTitleIgnoreCase("Student Union")).thenReturn(false);
+        when(electionRepository.save(any(Election.class))).thenAnswer(inv -> {
+            Election e = inv.getArgument(0);
+            e.setId(1L);
+            return e;
+        });
 
-        ElectionResponse response = electionService.createElection(electionRequest);
+        ElectionResponse response = electionService.createElection(
+                request(LocalDateTime.now().minusHours(1), LocalDateTime.now().plusDays(1)));
 
-        assertNotNull(response);
-        assertEquals(ELECTION_ID, response.getElectionId());
-        assertEquals("Student Union 2026", response.getTitle());
+        assertEquals(1L, response.getElectionId());
         assertEquals(ElectionStatus.ACTIVE, response.getStatus());
-        verify(electionRepository).save(any(Election.class));
+        assertEquals(0, response.getCandidateCount());
     }
 
     @Test
-    @DisplayName("Create election with end date before start date throws IllegalArgumentException")
-    void createElection_InvalidDates_ThrowsException() {
-        electionRequest.setStartDate(LocalDateTime.now().plusDays(2));
-        electionRequest.setEndDate(LocalDateTime.now().plusDays(1));
-
-        assertThrows(IllegalArgumentException.class, () -> electionService.createElection(electionRequest));
+    @DisplayName("Cannot create an election that has already ended (422)")
+    void create_PastEnd_Rejected() {
+        assertThrows(BusinessRuleException.class, () -> electionService.createElection(
+                request(LocalDateTime.now().minusDays(3), LocalDateTime.now().minusDays(1))));
         verify(electionRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Get election by ID throws ElectionNotFoundException when not found")
-    void getElectionById_NotFound_ThrowsException() {
-        when(electionRepository.findById(999L)).thenReturn(Optional.empty());
-
-        assertThrows(ElectionNotFoundException.class, () -> electionService.getElectionById(999L));
+    @DisplayName("Duplicate election title (409)")
+    void create_DuplicateTitle() {
+        when(electionRepository.existsByTitleIgnoreCase("Student Union")).thenReturn(true);
+        assertThrows(ConflictException.class, () -> electionService.createElection(
+                request(LocalDateTime.now(), LocalDateTime.now().plusDays(1))));
     }
 
     @Test
-    @DisplayName("Add candidate saves and links candidate to election")
-    void addCandidate_Success() {
-        when(electionRepository.findById(ELECTION_ID)).thenReturn(Optional.of(election));
-
-        Candidate candidate = new Candidate();
-        candidate.setCandidateId(101L);
-        candidate.setElection(election);
-        candidate.setCandidateName("Jane Doe");
-        candidate.setDescription("Running for President");
-
-        when(candidateRepository.save(any(Candidate.class))).thenReturn(candidate);
-
-        CandidateRequest req = new CandidateRequest();
-        req.setCandidateName("Jane Doe");
-        req.setDescription("Running for President");
-
-        CandidateResponse response = electionService.addCandidate(ELECTION_ID, req);
-
-        assertNotNull(response);
-        assertEquals(101L, response.getCandidateId());
-        assertEquals("Jane Doe", response.getCandidateName());
-        assertEquals(ELECTION_ID, response.getElectionId());
-        verify(candidateRepository).save(any(Candidate.class));
+    @DisplayName("CLOSED elections are immutable (409)")
+    void update_Closed_Rejected() {
+        when(electionRepository.findById(1L)).thenReturn(Optional.of(election(1L, ElectionStatus.CLOSED)));
+        assertThrows(ConflictException.class, () -> electionService.updateElection(1L,
+                request(LocalDateTime.now(), LocalDateTime.now().plusDays(1))));
     }
 
     @Test
-    @DisplayName("Get election status returns dynamic status")
-    void getElectionStatus_ReturnsStatus() {
-        when(electionRepository.findById(ELECTION_ID)).thenReturn(Optional.of(election));
-
-        ElectionStatus status = electionService.getElectionStatus(ELECTION_ID);
-
-        assertEquals(ElectionStatus.ACTIVE, status);
+    @DisplayName("Start date cannot move once voting started (409)")
+    void update_ActiveStartMoved_Rejected() {
+        when(electionRepository.findById(1L)).thenReturn(Optional.of(election(1L, ElectionStatus.ACTIVE)));
+        assertThrows(ConflictException.class, () -> electionService.updateElection(1L,
+                request(LocalDateTime.now().minusHours(3), LocalDateTime.now().plusDays(5))));
     }
 
     @Test
-    @DisplayName("Add candidate to non-existent election throws ElectionNotFoundException")
-    void addCandidate_ElectionNotFound_ThrowsException() {
-        when(electionRepository.findById(999L)).thenReturn(Optional.empty());
+    @DisplayName("PATCH applies only the supplied fields")
+    void patch_PartialUpdate() {
+        Election e = election(1L, ElectionStatus.UPCOMING);
+        LocalDateTime originalStart = e.getStartDate();
+        when(electionRepository.findById(1L)).thenReturn(Optional.of(e));
+        when(electionRepository.saveAndFlush(e)).thenReturn(e);
 
-        CandidateRequest req = new CandidateRequest();
-        req.setCandidateName("Jane Doe");
+        ElectionPatchRequest patch = new ElectionPatchRequest();
+        patch.setDescription("Updated description");
+        ElectionResponse response = electionService.patchElection(1L, patch);
 
-        assertThrows(ElectionNotFoundException.class, () -> electionService.addCandidate(999L, req));
-        verify(candidateRepository, never()).save(any());
+        assertEquals("Updated description", response.getDescription());
+        assertEquals("Election 1", response.getTitle());
+        assertEquals(originalStart, response.getStartDate());
     }
 
     @Test
-    @DisplayName("Get candidates of non-existent election throws ElectionNotFoundException")
-    void getCandidates_ElectionNotFound_ThrowsException() {
-        when(electionRepository.existsById(999L)).thenReturn(false);
+    @DisplayName("Cannot delete an ACTIVE election (409); UPCOMING one is deleted")
+    void delete_Rules() {
+        when(electionRepository.findById(1L)).thenReturn(Optional.of(election(1L, ElectionStatus.ACTIVE)));
+        assertThrows(ConflictException.class, () -> electionService.deleteElection(1L));
 
-        assertThrows(ElectionNotFoundException.class, () -> electionService.getCandidates(999L));
+        Election upcoming = election(2L, ElectionStatus.UPCOMING);
+        when(electionRepository.findById(2L)).thenReturn(Optional.of(upcoming));
+        electionService.deleteElection(2L);
+        verify(electionRepository).delete(upcoming);
     }
 
     @Test
-    @DisplayName("Delete election throws ElectionNotFoundException when election not found")
-    void deleteElection_NotFound_ThrowsException() {
-        when(electionRepository.existsById(999L)).thenReturn(false);
+    @DisplayName("Unknown election -> 404")
+    void notFound() {
+        when(electionRepository.findWithCandidatesById(9L)).thenReturn(Optional.empty());
+        assertThrows(ElectionNotFoundException.class, () -> electionService.getElectionById(9L));
+    }
 
-        assertThrows(ElectionNotFoundException.class, () -> electionService.deleteElection(999L));
-        verify(electionRepository, never()).deleteById(any());
+    @Test
+    @DisplayName("Duplicate candidate name in the same election (409)")
+    void addCandidate_Duplicate() {
+        when(electionRepository.findById(1L)).thenReturn(Optional.of(election(1L, ElectionStatus.UPCOMING)));
+        when(candidateRepository.existsByElectionIdAndNameIgnoreCase(1L, "Alice")).thenReturn(true);
+
+        CandidateRequest r = new CandidateRequest();
+        r.setCandidateName("Alice");
+        assertThrows(ConflictException.class, () -> electionService.addCandidate(1L, r));
+    }
+
+    @Test
+    @DisplayName("Adding a candidate links both sides of the relationship")
+    void addCandidate_LinksRelationship() {
+        Election e = election(1L, ElectionStatus.UPCOMING);
+        when(electionRepository.findById(1L)).thenReturn(Optional.of(e));
+        when(candidateRepository.save(any(Candidate.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CandidateRequest r = new CandidateRequest();
+        r.setCandidateName("  Alice  ");
+        electionService.addCandidate(1L, r);
+
+        assertEquals(1, e.getCandidates().size());
+        assertEquals("Alice", e.getCandidates().get(0).getName());
+        assertSame(e, e.getCandidates().get(0).getElection());
+    }
+
+    @Test
+    @DisplayName("Candidates cannot be removed once voting started (409)")
+    void deleteCandidate_Active_Rejected() {
+        Election e = election(1L, ElectionStatus.ACTIVE);
+        Candidate c = new Candidate("Alice", null, e);
+        c.setId(5L);
+        when(electionRepository.existsById(1L)).thenReturn(true);
+        when(candidateRepository.findByIdAndElectionId(5L, 1L)).thenReturn(Optional.of(c));
+
+        assertThrows(ConflictException.class, () -> electionService.deleteCandidate(1L, 5L));
+    }
+
+    @Test
+    @DisplayName("Candidate from another election -> 404")
+    void candidateWrongElection() {
+        when(electionRepository.existsById(1L)).thenReturn(true);
+        when(candidateRepository.findByIdAndElectionId(5L, 1L)).thenReturn(Optional.empty());
+        assertThrows(CandidateNotFoundException.class, () -> electionService.getCandidate(1L, 5L));
     }
 }

@@ -5,160 +5,141 @@ import com.civicvote.auth.dto.LoginRequest;
 import com.civicvote.auth.dto.RegisterRequest;
 import com.civicvote.auth.entity.Role;
 import com.civicvote.auth.entity.User;
+import com.civicvote.auth.exception.AccountDisabledException;
+import com.civicvote.auth.exception.ApiException;
 import com.civicvote.auth.exception.DuplicateResourceException;
 import com.civicvote.auth.exception.InvalidCredentialsException;
 import com.civicvote.auth.repository.UserRepository;
 import com.civicvote.auth.security.JwtUtil;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("Auth Service — Core Business Logic Tests")
+@DisplayName("Auth Service — registration & login business rules")
 class AuthServiceTest {
 
-    private static final String SECRET = "civicvote-super-secret-key-that-is-at-least-256-bits-long-for-hs256";
-    private static final long EXPIRATION_MS = 3600000;
+    @Mock private UserRepository userRepository;
+    @Mock private PasswordEncoder passwordEncoder;
+    @Mock private JwtUtil jwtUtil;
 
-    @Mock
-    private UserRepository userRepository;
+    @InjectMocks private AuthService authService;
 
-    private PasswordEncoder passwordEncoder;
-    private JwtUtil jwtUtil;
-    private AuthService authService;
+    private RegisterRequest registerRequest(String role) {
+        RegisterRequest r = new RegisterRequest("alice", "Alice@CivicVote.edu", "Secure123");
+        r.setRole(role);
+        return r;
+    }
 
-    private RegisterRequest registerRequest;
-    private LoginRequest loginRequest;
-    private User testUser;
-
-    @BeforeEach
-    void setUp() {
-        passwordEncoder = new BCryptPasswordEncoder();
-        jwtUtil = new JwtUtil(SECRET, EXPIRATION_MS);
-        authService = new AuthService(userRepository, passwordEncoder, jwtUtil);
-
-        registerRequest = new RegisterRequest();
-        registerRequest.setUsername("testuser");
-        registerRequest.setEmail("test@civicvote.com");
-        registerRequest.setPassword("securePassword123");
-        registerRequest.setRole("VOTER");
-
-        loginRequest = new LoginRequest();
-        loginRequest.setEmail("test@civicvote.com");
-        loginRequest.setPassword("securePassword123");
-
-        testUser = new User("testuser", "test@civicvote.com", passwordEncoder.encode("securePassword123"), Role.VOTER);
-        testUser.setId(100L);
+    private User user(long id, Role role, boolean enabled) {
+        User u = new User("alice", "alice@civicvote.edu", "$hash", role);
+        u.setId(id);
+        u.setEnabled(enabled);
+        return u;
     }
 
     @Test
-    @DisplayName("Successful registration saves user with hashed password and returns JWT")
-    void register_Success() {
-        when(userRepository.existsByEmail("test@civicvote.com")).thenReturn(false);
-        when(userRepository.existsByUsername("testuser")).thenReturn(false);
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
-            User saved = invocation.getArgument(0);
-            saved.setId(100L);
-            return saved;
+    @DisplayName("Public registration creates a VOTER with a BCrypt-hashed password and normalised email")
+    void register_CreatesVoter() {
+        when(userRepository.existsByEmailIgnoreCase("alice@civicvote.edu")).thenReturn(false);
+        when(userRepository.existsByUsernameIgnoreCase("alice")).thenReturn(false);
+        when(passwordEncoder.encode("Secure123")).thenReturn("$bcrypt");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(1L);
+            return u;
         });
+        when(jwtUtil.generateToken(1L, "alice@civicvote.edu", "alice", "VOTER")).thenReturn("jwt");
 
-        AuthResponse response = authService.register(registerRequest);
+        AuthResponse response = authService.register(registerRequest(null));
 
-        assertNotNull(response);
-        assertNotNull(response.getToken());
-        assertEquals("testuser", response.getUsername());
-        assertEquals("VOTER", response.getRole());
-        assertEquals(100L, response.getUserId());
-
-        // Verify token carries correct user details
-        assertTrue(jwtUtil.isTokenValid(response.getToken()));
-        assertEquals(100L, jwtUtil.extractUserId(response.getToken()));
-
-        verify(userRepository).save(any(User.class));
-    }
-
-    @Test
-    @DisplayName("Registration with existing email throws DuplicateResourceException")
-    void register_DuplicateEmail_ThrowsException() {
-        when(userRepository.existsByEmail("test@civicvote.com")).thenReturn(true);
-
-        assertThrows(DuplicateResourceException.class, () -> authService.register(registerRequest));
-        verify(userRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("Registration with existing username throws DuplicateResourceException")
-    void register_DuplicateUsername_ThrowsException() {
-        when(userRepository.existsByEmail("test@civicvote.com")).thenReturn(false);
-        when(userRepository.existsByUsername("testuser")).thenReturn(true);
-
-        assertThrows(DuplicateResourceException.class, () -> authService.register(registerRequest));
-        verify(userRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("Successful login verifies BCrypt password and returns JWT token and user details")
-    void login_Success() {
-        when(userRepository.findByEmail("test@civicvote.com")).thenReturn(Optional.of(testUser));
-
-        AuthResponse response = authService.login(loginRequest);
-
-        assertNotNull(response);
-        assertNotNull(response.getToken());
-        assertEquals("testuser", response.getUsername());
-        assertEquals(100L, response.getUserId());
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(saved.capture());
+        assertEquals(Role.VOTER, saved.getValue().getRole());
+        assertEquals("$bcrypt", saved.getValue().getPassword());
+        assertEquals("alice@civicvote.edu", saved.getValue().getEmail());
+        assertEquals("jwt", response.getToken());
         assertEquals("VOTER", response.getRole());
     }
 
     @Test
-    @DisplayName("Login with wrong password throws InvalidCredentialsException")
-    void login_InvalidPassword_ThrowsException() {
-        when(userRepository.findByEmail("test@civicvote.com")).thenReturn(Optional.of(testUser));
-
-        loginRequest.setPassword("wrongPassword");
-        assertThrows(InvalidCredentialsException.class, () -> authService.login(loginRequest));
+    @DisplayName("[Security] Self-registration as ADMIN is rejected with 403 (no privilege escalation)")
+    void register_AsAdmin_Forbidden() {
+        ApiException ex = assertThrows(ApiException.class, () -> authService.register(registerRequest("ADMIN")));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(userRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Login with non-existent email throws InvalidCredentialsException")
-    void login_NonExistentEmail_ThrowsException() {
-        when(userRepository.findByEmail(anyString())).thenReturn(Optional.empty());
-
-        assertThrows(InvalidCredentialsException.class, () -> authService.login(loginRequest));
+    @DisplayName("Duplicate email -> 409 Conflict")
+    void register_DuplicateEmail_Conflict() {
+        when(userRepository.existsByEmailIgnoreCase("alice@civicvote.edu")).thenReturn(true);
+        assertThrows(DuplicateResourceException.class, () -> authService.register(registerRequest("VOTER")));
+        verify(userRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Validate token returns user metadata when token is valid")
-    void validateToken_Success() {
-        String token = jwtUtil.generateToken(100L, "test@civicvote.com", "testuser", "VOTER");
-
-        Map<String, Object> result = authService.validateToken(token);
-
-        assertTrue((Boolean) result.get("valid"));
-        assertEquals(100L, result.get("userId"));
-        assertEquals("testuser", result.get("username"));
-        assertEquals("VOTER", result.get("role"));
-        assertEquals("test@civicvote.com", result.get("email"));
+    @DisplayName("Duplicate username -> 409 Conflict")
+    void register_DuplicateUsername_Conflict() {
+        when(userRepository.existsByEmailIgnoreCase(anyString())).thenReturn(false);
+        when(userRepository.existsByUsernameIgnoreCase("alice")).thenReturn(true);
+        assertThrows(DuplicateResourceException.class, () -> authService.register(registerRequest(null)));
     }
 
     @Test
-    @DisplayName("Validate token throws InvalidCredentialsException when token is expired or invalid")
-    void validateToken_Invalid_ThrowsException() {
-        String invalidToken = "invalid.token.here";
+    @DisplayName("Valid login returns a token and records last-login time")
+    void login_Valid() {
+        User u = user(5L, Role.ADMIN, true);
+        when(userRepository.findByEmailIgnoreCase("alice@civicvote.edu")).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("Secure123", "$hash")).thenReturn(true);
+        when(jwtUtil.generateToken(5L, "alice@civicvote.edu", "alice", "ADMIN")).thenReturn("jwt");
 
-        assertThrows(InvalidCredentialsException.class, () -> authService.validateToken(invalidToken));
+        AuthResponse response = authService.login(new LoginRequest("alice@civicvote.edu", "Secure123"));
+
+        assertEquals("jwt", response.getToken());
+        assertEquals("ADMIN", response.getRole());
+        verify(userRepository).updateLastLogin(eq(5L), any());
+    }
+
+    @Test
+    @DisplayName("Wrong password -> 401 with a generic message (no user enumeration)")
+    void login_WrongPassword() {
+        when(userRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.of(user(5L, Role.VOTER, true)));
+        when(passwordEncoder.matches(anyString(), anyString())).thenReturn(false);
+
+        InvalidCredentialsException ex = assertThrows(InvalidCredentialsException.class,
+                () -> authService.login(new LoginRequest("alice@civicvote.edu", "bad")));
+        assertEquals("Invalid email or password", ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("Unknown email -> same 401 message as wrong password")
+    void login_UnknownEmail() {
+        when(userRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.empty());
+        InvalidCredentialsException ex = assertThrows(InvalidCredentialsException.class,
+                () -> authService.login(new LoginRequest("ghost@civicvote.edu", "x")));
+        assertEquals("Invalid email or password", ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("Disabled account -> 403 even with correct password")
+    void login_Disabled() {
+        when(userRepository.findByEmailIgnoreCase(anyString())).thenReturn(Optional.of(user(5L, Role.VOTER, false)));
+        when(passwordEncoder.matches(anyString(), anyString())).thenReturn(true);
+        assertThrows(AccountDisabledException.class,
+                () -> authService.login(new LoginRequest("alice@civicvote.edu", "Secure123")));
+        verify(jwtUtil, never()).generateToken(any(), any(), any(), any());
     }
 }

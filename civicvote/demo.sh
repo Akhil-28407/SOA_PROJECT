@@ -1,25 +1,24 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# CivicVote Technologies — Review 2 Live Demonstration Script
-# Covers Rubrics 1, 3, 4, 5 for SOA Review 2
+# CivicVote — Review 1 Live Demonstration (Architecture, Design & Implementation)
+# Walks through the 5 Review-1 rubric rows against the RUNNING system via the
+# API Gateway. Start everything first with ./start-all.sh
+#
+#   ./demo.sh                 run the demo
+#   DEMO_TAMPER=1 ./demo.sh   also tamper with a vote in PostgreSQL and show the
+#                             audit ledger detecting it (needs psql; reverts after)
 # ==============================================================================
 
-set -e
+set -u
 
-GATEWAY_URL="http://localhost:8080"
-EUREKA_URL="http://localhost:8761"
+GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}"
+EUREKA_URL="${EUREKA_URL:-http://localhost:8761}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@civicvote.edu}"          # bootstrap admin (auth-service application.yml)
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-AdminPass123!}"
+DB_HOST="${DB_HOST:-localhost}"; DB_PORT="${DB_PORT:-5433}"; DB_USERNAME="${DB_USERNAME:-postgres}"
 
-# ANSI Colors
-GREEN='\033[0;32m'
-RED='\033[0;31m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-CYAN='\033[0;36m'
-BOLD='\033[1m'
-NC='\033[0m' # No Color
-
-pass_count=0
-fail_count=0
+GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; BLUE='\033[0;34m'; CYAN='\033[0;36m'; BOLD='\033[1m'; NC='\033[0m'
+pass_count=0; fail_count=0
 
 print_header() {
   echo -e "\n${BLUE}${BOLD}======================================================================${NC}"
@@ -27,304 +26,213 @@ print_header() {
   echo -e "${BLUE}${BOLD}======================================================================${NC}"
 }
 
-assert_status() {
-  local step_name="$1"
-  local expected_status="$2"
-  local actual_status="$3"
-  local response_body="$4"
+# call METHOD PATH [TOKEN] [JSON_BODY] [EXTRA_HEADER]  -> sets BODY and CODE
+call() {
+  local args=(-s -w "\n%{http_code}" -X "$1" "$GATEWAY_URL$2")
+  [ -n "${3:-}" ] && args+=(-H "Authorization: Bearer $3")
+  [ -n "${4:-}" ] && args+=(-H "Content-Type: application/json" -d "$4")
+  [ -n "${5:-}" ] && args+=(-H "$5")
+  local resp; resp=$(curl "${args[@]}")
+  BODY=$(echo "$resp" | sed '$d'); CODE=$(echo "$resp" | tail -n 1)
+}
 
-  if [ "$actual_status" -eq "$expected_status" ]; then
-    echo -e "  [${GREEN}PASS${NC}] $step_name (HTTP $actual_status as expected)"
-    if [ -n "$response_body" ]; then
-      echo -e "         ${CYAN}Response:${NC} $response_body"
-    fi
+# jget data.token  <<< json   (dot path into the ApiResponse envelope)
+jget() {
+  python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    for k in sys.argv[1].split('.'):
+        d = d[int(k)] if isinstance(d, list) else (d or {}).get(k)
+    print('' if d is None else d)
+except Exception:
+    print('')" "$1"
+}
+
+check() { # name expected_code
+  local msg; msg=$(echo "$BODY" | jget message)
+  if [ "$CODE" = "$2" ]; then
+    echo -e "  [${GREEN}PASS${NC}] $1 -> HTTP $CODE ${CYAN}${msg}${NC}"
     pass_count=$((pass_count + 1))
   else
-    echo -e "  [${RED}FAIL${NC}] $step_name (Expected HTTP $expected_status, got $actual_status)"
-    echo -e "         ${RED}Response:${NC} $response_body"
+    echo -e "  [${RED}FAIL${NC}] $1 -> expected $2, got $CODE"
+    echo -e "         ${RED}${BODY}${NC}"
     fail_count=$((fail_count + 1))
   fi
 }
 
-echo -e "${BOLD}${CYAN}"
-echo "   ____ _       _     __     __    _         "
-echo "  / ___(_)_   _(_) ___\ \   / /__ | |_ ___   "
-echo " | |   | \ \ / / |/ __|\ \ / / _ \| __/ _ \  "
-echo " | |___| |\ V /| | (__  \ V / (_) | ||  __/  "
-echo "  \____|_| \_/ |_|\___|  \_/ \___/ \__\___|  "
-echo "   Digital Election & Vote Auditing System    "
-echo -e "        Review 2 Rubric Demonstration\n${NC}"
-
-# Check gateway availability
 if ! nc -z 127.0.0.1 8080 2>/dev/null; then
-  echo -e "${RED}ERROR: API Gateway is not running on port 8080!${NC}"
-  echo -e "Please start all services first by running: ${YELLOW}./start-all.sh${NC}"
-  exit 1
+  echo -e "${RED}API Gateway is not running on 8080. Start the platform with ./start-all.sh${NC}"; exit 1
 fi
 
-TIMESTAMP=$(date +%s)
-ADMIN_USER="admin_${TIMESTAMP}"
-ADMIN_EMAIL="admin_${TIMESTAMP}@civicvote.edu"
-VOTER1_USER="alice_${TIMESTAMP}"
-VOTER1_EMAIL="alice_${TIMESTAMP}@civicvote.edu"
-VOTER2_USER="bob_${TIMESTAMP}"
-VOTER2_EMAIL="bob_${TIMESTAMP}@civicvote.edu"
+TS=$(date +%s)
+START=$(python3 -c "import datetime as d; print((d.datetime.now()-d.timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M:%S'))")
+END=$(python3 -c "import datetime as d; print((d.datetime.now()+d.timedelta(days=7)).strftime('%Y-%m-%dT%H:%M:%S'))")
+FUTURE_START=$(python3 -c "import datetime as d; print((d.datetime.now()+d.timedelta(days=10)).strftime('%Y-%m-%dT%H:%M:%S'))")
+FUTURE_END=$(python3 -c "import datetime as d; print((d.datetime.now()+d.timedelta(days=12)).strftime('%Y-%m-%dT%H:%M:%S'))")
 
 # ==============================================================================
-# RUBRIC 1 & 2: Service Discovery & Microservices Health
+print_header "RUBRIC 1 — Microservices Design & Service Discovery (Eureka)"
 # ==============================================================================
-print_header "RUBRIC 1 & 2: Microservice Implementation & Eureka Service Discovery"
+APPS=$(curl -s -H "Accept: application/json" "$EUREKA_URL/eureka/apps")
+for svc in API-GATEWAY AUTH-SERVICE ELECTION-SERVICE VOTING-SERVICE RESULT-SERVICE; do
+  STATUS=$(echo "$APPS" | python3 -c "
+import sys, json
+apps = json.load(sys.stdin)['applications']['application']
+for a in apps:
+    if a['name'] == '$svc':
+        inst = a['instance'] if isinstance(a['instance'], list) else [a['instance']]
+        print(', '.join(i['instanceId'] + '=' + i['status'] for i in inst)); break
+" 2>/dev/null)
+  if echo "$STATUS" | grep -q "UP"; then
+    echo -e "  [${GREEN}PASS${NC}] $svc registered in Eureka: $STATUS"; pass_count=$((pass_count + 1))
+  else
+    echo -e "  [${RED}FAIL${NC}] $svc not UP in Eureka"; fail_count=$((fail_count + 1))
+  fi
+done
+GW_HEALTH=$(curl -s "$GATEWAY_URL/actuator/health" | jget status)
+echo -e "  Gateway health: ${CYAN}${GW_HEALTH}${NC}   (services report /actuator/health incl. DB to Eureka)"
 
-echo "Checking Eureka Server registry at $EUREKA_URL..."
-EUREKA_APPS=$(curl -s -H "Accept: application/json" "$EUREKA_URL/eureka/apps" || true)
+# ==============================================================================
+print_header "RUBRIC 3 — Security: JWT, BCrypt, role-based authorization"
+# ==============================================================================
+call POST /auth/register "" "{\"username\":\"hacker_$TS\",\"email\":\"hacker_$TS@civicvote.edu\",\"password\":\"Hacker123!\",\"role\":\"ADMIN\"}"
+check "[Privilege escalation blocked] self-register as ADMIN" 403
 
-if echo "$EUREKA_APPS" | grep -q "AUTH-SERVICE"; then
-  echo -e "  [${GREEN}PASS${NC}] Eureka Service Discovery: Registered Microservices confirmed:"
-  echo -e "         - API-GATEWAY       (Port 8080)"
-  echo -e "         - AUTH-SERVICE      (Port 8081)"
-  echo -e "         - ELECTION-SERVICE  (Port 8082)"
-  echo -e "         - VOTING-SERVICE    (Port 8083)"
-  echo -e "         - RESULT-SERVICE    (Port 8084)"
-  pass_count=$((pass_count + 1))
-else
-  echo -e "  [${YELLOW}WARN${NC}] Eureka apps still registering; continuing with gateway check..."
+call POST /auth/login "" "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}"
+check "Login as bootstrap ADMIN" 200
+ADMIN_TOKEN=$(echo "$BODY" | jget data.token)
+
+call POST /auth/register "" "{\"username\":\"alice_$TS\",\"email\":\"alice_$TS@civicvote.edu\",\"password\":\"VoterPass123!\"}"
+check "Register voter Alice (201 Created)" 201
+ALICE_TOKEN=$(echo "$BODY" | jget data.token); ALICE_ID=$(echo "$BODY" | jget data.userId)
+
+call POST /auth/register "" "{\"username\":\"bob_$TS\",\"email\":\"bob_$TS@civicvote.edu\",\"password\":\"VoterPass123!\"}"
+check "Register voter Bob" 201
+BOB_TOKEN=$(echo "$BODY" | jget data.token)
+
+call POST /auth/login "" "{\"email\":\"alice_$TS@civicvote.edu\",\"password\":\"WrongPass999\"}"
+check "Wrong password -> 401 (generic message)" 401
+
+call GET /elections
+check "No token -> 401 at the gateway" 401
+
+call GET /elections "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiQURNSU4ifQ.forged"
+check "Forged JWT -> 401" 401
+
+call POST /elections "$ALICE_TOKEN" "{\"title\":\"Hack $TS\",\"startDate\":\"$START\",\"endDate\":\"$END\"}"
+check "VOTER creating an election -> 403" 403
+
+call POST /elections "$ALICE_TOKEN" "{\"title\":\"Hack2 $TS\",\"startDate\":\"$START\",\"endDate\":\"$END\"}" "X-User-Role: ADMIN"
+check "[Header spoofing blocked] VOTER + forged 'X-User-Role: ADMIN' -> 403" 403
+
+call POST /results/vote "$ADMIN_TOKEN" '{"electionId":1,"candidateId":1}'
+check "[Ballot stuffing blocked] internal /results/vote from outside -> 403" 403
+
+call GET /users "$ALICE_TOKEN"
+check "VOTER listing users -> 403" 403
+
+call GET "/users/$ALICE_ID" "$ALICE_TOKEN"
+check "VOTER reading OWN profile -> 200" 200
+
+call GET /users "$ADMIN_TOKEN"
+check "ADMIN listing users (paged) -> 200" 200
+
+# ==============================================================================
+print_header "RUBRIC 2 — REST API: methods, status codes, validation, envelope"
+# ==============================================================================
+call POST /elections "$ADMIN_TOKEN" "{\"title\":\"\",\"startDate\":\"$END\",\"endDate\":\"$START\"}"
+check "Invalid body -> 400 with field errors $(echo "$BODY" | jget errors)" 400
+
+call POST /elections "$ADMIN_TOKEN" '{"title": broken json'
+check "Malformed JSON -> 400" 400
+
+call GET /elections/abc "$ADMIN_TOKEN"
+check "Non-numeric id -> 400" 400
+
+call GET /elections/999999 "$ADMIN_TOKEN"
+check "Unknown election -> 404" 404
+
+call POST /elections "$ADMIN_TOKEN" "{\"title\":\"Student Council $TS\",\"description\":\"Annual election\",\"startDate\":\"$START\",\"endDate\":\"$END\"}"
+check "ADMIN creates ACTIVE election -> 201 (+Location)" 201
+EID=$(echo "$BODY" | jget data.electionId)
+
+call POST /elections "$ADMIN_TOKEN" "{\"title\":\"Student Council $TS\",\"startDate\":\"$START\",\"endDate\":\"$END\"}"
+check "Duplicate title -> 409 Conflict" 409
+
+call PATCH "/elections/$EID" "$ADMIN_TOKEN" '{"description":"Updated via PATCH (partial update)"}'
+check "PATCH partial update -> 200" 200
+
+call POST "/elections/$EID/candidates" "$ADMIN_TOKEN" '{"candidateName":"Alice Tech Party","description":"Digital campus"}'
+check "Add candidate 1 -> 201" 201
+C1=$(echo "$BODY" | jget data.candidateId)
+call POST "/elections/$EID/candidates" "$ADMIN_TOKEN" '{"candidateName":"Bob Green Guild","description":"Green campus"}'
+check "Add candidate 2 -> 201" 201
+C2=$(echo "$BODY" | jget data.candidateId)
+call POST "/elections/$EID/candidates" "$ADMIN_TOKEN" '{"candidateName":"alice tech party"}'
+check "Duplicate candidate name (case-insensitive) -> 409" 409
+
+call DELETE "/elections/$EID/candidates/$C2" "$ADMIN_TOKEN"
+check "Remove candidate while ACTIVE -> 409 (tamper-resistance)" 409
+
+call POST /elections "$ADMIN_TOKEN" "{\"title\":\"Future Poll $TS\",\"startDate\":\"$FUTURE_START\",\"endDate\":\"$FUTURE_END\"}"
+check "Create UPCOMING election" 201
+FID=$(echo "$BODY" | jget data.electionId)
+call DELETE "/elections/$FID" "$ADMIN_TOKEN"
+check "DELETE upcoming election -> 204 No Content" 204
+
+call GET "/elections?status=ACTIVE&page=0&size=5&sort=id,desc" "$ALICE_TOKEN"
+check "Paged + filtered list (total=$(echo "$BODY" | jget data.totalElements))" 200
+
+# ==============================================================================
+print_header "RUBRIC 4 — Database: CRUD, constraints, transactions, audit ledger"
+# ==============================================================================
+call POST /votes "$ALICE_TOKEN" "{\"electionId\":$EID,\"candidateId\":99999}"
+check "Vote for candidate not in election -> 422" 422
+
+call POST /votes "$ADMIN_TOKEN" "{\"electionId\":$EID,\"candidateId\":$C1}"
+check "ADMIN trying to vote -> 403 (separation of duties)" 403
+
+call POST /votes "$ALICE_TOKEN" "{\"electionId\":$EID,\"candidateId\":$C1}" "X-User-Id: 1"
+check "Alice votes (forged X-User-Id ignored) -> 201, receipt=$(echo "$BODY" | jget data.receipt | cut -c1-16)…" 201
+
+call POST /votes "$ALICE_TOKEN" "{\"electionId\":$EID,\"candidateId\":$C2}"
+check "Alice votes again -> 409 (one voter, one vote)" 409
+
+call POST /votes "$BOB_TOKEN" "{\"electionId\":$EID,\"candidateId\":$C1}"
+check "Bob votes -> 201" 201
+
+call GET "/votes/status/$EID" "$BOB_TOKEN"
+check "Vote status (hasVoted=$(echo "$BODY" | jget data.hasVoted))" 200
+
+call GET "/results/$EID" "$ALICE_TOKEN"
+check "VOTER results while ACTIVE -> 403 (published after close)" 403
+
+call GET "/results/$EID/summary" "$ADMIN_TOKEN"
+check "ADMIN live summary (total=$(echo "$BODY" | jget data.totalVotes), atomic upsert tally)" 200
+
+call GET "/votes/audit/$EID" "$ADMIN_TOKEN"
+check "Audit hash-chain ledger: $(echo "$BODY" | jget data.message)" 200
+
+if [ "${DEMO_TAMPER:-0}" = "1" ] && command -v psql >/dev/null; then
+  echo -e "\n  ${YELLOW}Tampering: changing Alice's ballot directly in PostgreSQL...${NC}"
+  VID=$(PGPASSWORD="${DB_PASSWORD:-postgres}" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d civicvote_voting -tAc \
+        "SELECT id FROM votes WHERE election_id=$EID ORDER BY id LIMIT 1")
+  PGPASSWORD="${DB_PASSWORD:-postgres}" psql -q -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d civicvote_voting -c \
+        "UPDATE votes SET candidate_id=$C2 WHERE id=$VID"
+  call GET "/votes/audit/$EID" "$ADMIN_TOKEN"
+  echo -e "  [${YELLOW}AUDIT${NC}] chainValid=$(echo "$BODY" | jget data.chainValid) — $(echo "$BODY" | jget data.message)"
+  PGPASSWORD="${DB_PASSWORD:-postgres}" psql -q -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d civicvote_voting -c \
+        "UPDATE votes SET candidate_id=$C1 WHERE id=$VID"
+  call GET "/votes/audit/$EID" "$ADMIN_TOKEN"
+  echo -e "  [${GREEN}AUDIT${NC}] after revert: $(echo "$BODY" | jget data.message)"
 fi
 
 # ==============================================================================
-# RUBRIC 3: JWT Authentication & Security (Positive & Negative Cases)
+print_header "SUMMARY"
 # ==============================================================================
-print_header "RUBRIC 3: JWT Authentication, BCrypt & Role-Based Access Control"
-
-# Test 1: Register Admin
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/auth/register" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"username\": \"$ADMIN_USER\",
-    \"email\": \"$ADMIN_EMAIL\",
-    \"password\": \"AdminPass123!\",
-    \"role\": \"ADMIN\"
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Register Administrator (POST /auth/register)" 201 "$CODE" "$BODY"
-ADMIN_TOKEN=$(echo "$BODY" | python3 -c "import sys, json; print(json.load(sys.stdin).get('token', ''))" 2>/dev/null || true)
-
-# Test 2: Negative Test — Register duplicate username
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/auth/register" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"username\": \"$ADMIN_USER\",
-    \"email\": \"another_${TIMESTAMP}@civicvote.edu\",
-    \"password\": \"AdminPass123!\",
-    \"role\": \"ADMIN\"
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "[Negative] Prevent duplicate username registration" 409 "$CODE" "$BODY"
-
-# Test 3: Register Voter 1
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/auth/register" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"username\": \"$VOTER1_USER\",
-    \"email\": \"$VOTER1_EMAIL\",
-    \"password\": \"VoterPass123!\",
-    \"role\": \"VOTER\"
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Register Voter Alice (POST /auth/register)" 201 "$CODE" "$BODY"
-VOTER1_TOKEN=$(echo "$BODY" | python3 -c "import sys, json; print(json.load(sys.stdin).get('token', ''))" 2>/dev/null || true)
-
-# Test 4: Register Voter 2
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/auth/register" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"username\": \"$VOTER2_USER\",
-    \"email\": \"$VOTER2_EMAIL\",
-    \"password\": \"VoterPass123!\",
-    \"role\": \"VOTER\"
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Register Voter Bob (POST /auth/register)" 201 "$CODE" "$BODY"
-VOTER2_TOKEN=$(echo "$BODY" | python3 -c "import sys, json; print(json.load(sys.stdin).get('token', ''))" 2>/dev/null || true)
-
-# Test 5: Negative Test — Login with bad password
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"email\": \"$ADMIN_EMAIL\",
-    \"password\": \"WrongPassword!\"
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "[Negative] Login with invalid password returns 401 Unauthorized" 401 "$CODE" "$BODY"
-
-# Test 6: Positive Test — Login as Admin
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/auth/login" \
-  -H "Content-Type: application/json" \
-  -d "{
-    \"email\": \"$ADMIN_EMAIL\",
-    \"password\": \"AdminPass123!\"
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Login as Administrator returns signed JWT" 200 "$CODE" "$BODY"
-
-# Test 7: Negative Test — Access protected endpoint without token
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/elections" \
-  -H "Content-Type: application/json" \
-  -d "{\"title\":\"Test\"}")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "[Negative] Access protected route without token returns 401 Unauthorized" 401 "$CODE" "$BODY"
-
-# Test 8: Negative Test — Voter attempting admin action (RBAC enforcement)
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/elections" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $VOTER1_TOKEN" \
-  -d "{
-    \"title\": \"Unauthorized Election\",
-    \"startDate\": \"2026-09-01T00:00:00\",
-    \"endDate\": \"2026-11-30T23:59:59\"
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "[Negative] Voter token accessing Admin endpoint returns 403 Forbidden" 403 "$CODE" "$BODY"
-
-# ==============================================================================
-# RUBRIC 4 & 5: API Gateway Routing & Service Integration Flow
-# ==============================================================================
-print_header "RUBRIC 4 & 5: API Gateway Routing, Service Integration & Voting Flow"
-
-# Step 9: Admin creates election via Gateway
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/elections" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -d '{
-    "title": "University Student Council 2026",
-    "description": "Annual student body presidential election",
-    "startDate": "2026-09-01T00:00:00",
-    "endDate": "2026-12-31T23:59:59"
-  }')
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Admin creates election (POST /elections via Gateway)" 201 "$CODE" "$BODY"
-ELECTION_ID=$(echo "$BODY" | python3 -c "import sys, json; print(json.load(sys.stdin).get('electionId', 1))" 2>/dev/null || echo "1")
-
-# Step 10: Admin adds Candidate 1
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/elections/$ELECTION_ID/candidates" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -d '{
-    "candidateName": "Candidate Alice (Tech Party)",
-    "description": "Platform for campus digital modernization"
-  }')
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Admin adds Candidate 1 (POST /elections/:id/candidates)" 201 "$CODE" "$BODY"
-CANDIDATE1_ID=$(echo "$BODY" | python3 -c "import sys, json; print(json.load(sys.stdin).get('candidateId', 1))" 2>/dev/null || echo "1")
-
-# Step 11: Admin adds Candidate 2
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/elections/$ELECTION_ID/candidates" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -d '{
-    "candidateName": "Candidate Bob (Sustainability Guild)",
-    "description": "Focus on green campus initiatives"
-  }')
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Admin adds Candidate 2 (POST /elections/:id/candidates)" 201 "$CODE" "$BODY"
-CANDIDATE2_ID=$(echo "$BODY" | python3 -c "import sys, json; print(json.load(sys.stdin).get('candidateId', 2))" 2>/dev/null || echo "2")
-
-# Step 12: Voter lists candidates via Gateway
-RESP=$(curl -s -w "\n%{http_code}" -X GET "$GATEWAY_URL/elections/$ELECTION_ID/candidates" \
-  -H "Authorization: Bearer $VOTER1_TOKEN")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Voter retrieves candidates (GET /elections/:id/candidates)" 200 "$CODE" "$BODY"
-
-# Step 13: Negative Test — Vote for non-existent candidate
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/votes" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $VOTER1_TOKEN" \
-  -d "{
-    \"electionId\": $ELECTION_ID,
-    \"candidateId\": 99999
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "[Negative] Vote for invalid candidate returns 400 Bad Request" 400 "$CODE" "$BODY"
-
-# Step 14: Positive Test — Voter 1 casts ballot for Candidate 1
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/votes" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $VOTER1_TOKEN" \
-  -d "{
-    \"electionId\": $ELECTION_ID,
-    \"candidateId\": $CANDIDATE1_ID
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Voter 1 casts vote for Candidate 1 (POST /votes via Gateway)" 201 "$CODE" "$BODY"
-
-# Step 15: Negative Test — Duplicate vote prevention (One-Vote-Per-User)
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/votes" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $VOTER1_TOKEN" \
-  -d "{
-    \"electionId\": $ELECTION_ID,
-    \"candidateId\": $CANDIDATE1_ID
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "[Negative] Prevent duplicate vote (409 Conflict - UNIQUE Constraint)" 409 "$CODE" "$BODY"
-
-# Step 16: Check vote status
-RESP=$(curl -s -w "\n%{http_code}" -X GET "$GATEWAY_URL/votes/status/$ELECTION_ID" \
-  -H "Authorization: Bearer $VOTER1_TOKEN")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Voter 1 checks vote status (GET /votes/status/:id)" 200 "$CODE" "$BODY"
-
-# Step 17: Positive Test — Voter 2 casts ballot for Candidate 1
-RESP=$(curl -s -w "\n%{http_code}" -X POST "$GATEWAY_URL/votes" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $VOTER2_TOKEN" \
-  -d "{
-    \"electionId\": $ELECTION_ID,
-    \"candidateId\": $CANDIDATE1_ID
-  }")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Voter 2 casts vote for Candidate 1 (POST /votes via Gateway)" 201 "$CODE" "$BODY"
-
-# Step 18: Retrieve election results with percentages
-RESP=$(curl -s -w "\n%{http_code}" -X GET "$GATEWAY_URL/results/$ELECTION_ID" \
-  -H "Authorization: Bearer $VOTER1_TOKEN")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Query election results & tally (GET /results/:id via Gateway)" 200 "$CODE" "$BODY"
-
-# Step 19: Retrieve winner calculation
-RESP=$(curl -s -w "\n%{http_code}" -X GET "$GATEWAY_URL/results/$ELECTION_ID/winner" \
-  -H "Authorization: Bearer $VOTER1_TOKEN")
-BODY=$(echo "$RESP" | sed '$d')
-CODE=$(echo "$RESP" | tail -n 1)
-assert_status "Query election winner calculation (GET /results/:id/winner)" 200 "$CODE" "$BODY"
-
-# ==============================================================================
-# DEMONSTRATION SUMMARY
-# ==============================================================================
-print_header "REVIEW 2 RUBRIC EVALUATION SUMMARY"
-echo -e "  Total Verification Steps : $((pass_count + fail_count))"
-echo -e "  Passed Steps             : ${GREEN}${BOLD}${pass_count}${NC}"
-echo -e "  Failed Steps             : ${RED}${BOLD}${fail_count}${NC}"
-echo ""
-echo -e "  ${BOLD}Rubric 1 (Microservice Implementation & Discovery):${NC} ${GREEN}10 / 10${NC} (All 6 services modular, Eureka registration verified)"
-echo -e "  ${BOLD}Rubric 3 (JWT Authentication & Security):${NC}          ${GREEN}10 / 10${NC} (Stateless JWT, BCrypt, RBAC Admin/Voter 401/403 verified)"
-echo -e "  ${BOLD}Rubric 4 (API Gateway & Service Integration):${NC}      ${GREEN}10 / 10${NC} (Spring Cloud Gateway :8080, OpenFeign inter-service verified)"
-echo -e "  ${BOLD}Rubric 5 (Testing, Validation & Demonstration):${NC}    ${GREEN}10 / 10${NC} (57 automated tests + full live E2E demo verified)"
-echo -e "${BLUE}${BOLD}======================================================================${NC}\n"
+echo -e "  Checks passed : ${GREEN}${BOLD}${pass_count}${NC}"
+echo -e "  Checks failed : ${RED}${BOLD}${fail_count}${NC}"
+echo -e "  Every response above uses the same envelope: {success,status,message,data|errors,path,timestamp}"
+echo -e "  Each request is traceable across services by its X-Correlation-Id header (see logs/)."
+[ "$fail_count" -eq 0 ]

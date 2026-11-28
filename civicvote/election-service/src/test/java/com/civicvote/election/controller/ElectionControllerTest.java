@@ -1,189 +1,233 @@
 package com.civicvote.election.controller;
 
+import com.civicvote.election.TestJwt;
+import com.civicvote.election.config.SecurityConfig;
 import com.civicvote.election.dto.*;
 import com.civicvote.election.entity.ElectionStatus;
+import com.civicvote.election.exception.ConflictException;
 import com.civicvote.election.exception.ElectionNotFoundException;
 import com.civicvote.election.exception.GlobalExceptionHandler;
+import com.civicvote.election.security.JwtAuthenticationFilter;
+import com.civicvote.election.security.JwtUtil;
+import com.civicvote.election.security.RestSecurityHandlers;
 import com.civicvote.election.service.ElectionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.hamcrest.Matchers.endsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(ElectionController.class)
-@Import(GlobalExceptionHandler.class)
-@AutoConfigureMockMvc(addFilters = false)
-@DisplayName("Election Controller — REST API End-to-End Validation Tests")
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtUtil.class,
+        RestSecurityHandlers.class, GlobalExceptionHandler.class})
+@DisplayName("Election Controller — REST contract, validation and role-based security")
 class ElectionControllerTest {
 
-    @Autowired
-    private MockMvc mockMvc;
+    private static final String ADMIN = TestJwt.bearer(1L, "ADMIN");
+    private static final String VOTER = TestJwt.bearer(2L, "VOTER");
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @MockBean private ElectionService electionService;
 
-    @MockBean
-    private ElectionService electionService;
+    private ElectionRequest validRequest() {
+        ElectionRequest r = new ElectionRequest();
+        r.setTitle("Student Union 2026");
+        r.setDescription("Council elections");
+        r.setStartDate(LocalDateTime.now().minusDays(1));
+        r.setEndDate(LocalDateTime.now().plusDays(2));
+        return r;
+    }
 
-    @MockBean
-    private com.civicvote.election.security.JwtUtil jwtUtil;
+    private ElectionResponse response(long id) {
+        ElectionResponse r = new ElectionResponse();
+        r.setElectionId(id);
+        r.setTitle("Student Union 2026");
+        r.setStatus(ElectionStatus.ACTIVE);
+        r.setCandidates(List.of());
+        return r;
+    }
 
     @Test
-    @DisplayName("[Positive] Admin creates election returns 201 Created")
-    void createElection_Admin_Returns201() throws Exception {
-        ElectionRequest request = new ElectionRequest();
-        request.setTitle("Student Union 2026");
-        request.setDescription("Council elections");
-        request.setStartDate(LocalDateTime.now().minusDays(1));
-        request.setEndDate(LocalDateTime.now().plusDays(2));
+    @DisplayName("[201] ADMIN creates election -> envelope + Location header")
+    void create_AsAdmin_201() throws Exception {
+        when(electionService.createElection(any())).thenReturn(response(5L));
 
-        ElectionResponse response = new ElectionResponse();
-        response.setElectionId(1L);
-        response.setTitle("Student Union 2026");
-        response.setDescription("Council elections");
-        response.setStartDate(request.getStartDate());
-        response.setEndDate(request.getEndDate());
-        response.setStatus(ElectionStatus.ACTIVE);
-        response.setCandidates(List.of());
-
-        when(electionService.createElection(any(ElectionRequest.class))).thenReturn(response);
-
-        mockMvc.perform(post("/elections")
-                        .header("X-User-Role", "ADMIN")
+        mockMvc.perform(post("/elections").header("Authorization", ADMIN)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(validRequest())))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.electionId").value(1))
-                .andExpect(jsonPath("$.title").value("Student Union 2026"))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(header().string("Location", endsWith("/elections/5")))
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.electionId").value(5))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
     }
 
     @Test
-    @DisplayName("[Negative] Voter attempting to create election throws AccessDenied (403/Forbidden)")
-    void createElection_Voter_ThrowsAccessDenied() throws Exception {
-        ElectionRequest request = new ElectionRequest();
-        request.setTitle("Student Union 2026");
-        request.setDescription("Council elections");
-        request.setStartDate(LocalDateTime.now().minusDays(1));
-        request.setEndDate(LocalDateTime.now().plusDays(2));
-
-        mockMvc.perform(post("/elections")
-                        .header("X-User-Role", "VOTER")
+    @DisplayName("[403] VOTER cannot create an election")
+    void create_AsVoter_403() throws Exception {
+        mockMvc.perform(post("/elections").header("Authorization", VOTER)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(validRequest())))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
+        verifyNoInteractions(electionService);
+    }
+
+    @Test
+    @DisplayName("[Security fix] Forged 'X-User-Role: ADMIN' header is IGNORED for a VOTER token")
+    void create_SpoofedRoleHeader_StillForbidden() throws Exception {
+        mockMvc.perform(post("/elections").header("Authorization", VOTER).header("X-User-Role", "ADMIN")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validRequest())))
                 .andExpect(status().isForbidden());
+        verifyNoInteractions(electionService);
     }
 
     @Test
-    @DisplayName("[Negative] Create election with blank title returns 400 Bad Request")
-    void createElection_BlankTitle_Returns400() throws Exception {
-        ElectionRequest request = new ElectionRequest();
-        request.setTitle(""); // Blank title fails validation
-        request.setStartDate(LocalDateTime.now().minusDays(1));
-        request.setEndDate(LocalDateTime.now().plusDays(2));
-
-        mockMvc.perform(post("/elections")
-                        .header("X-User-Role", "ADMIN")
+    @DisplayName("[401] No token / forged token")
+    void create_NoOrForgedToken_401() throws Exception {
+        mockMvc.perform(post("/elections").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validRequest())))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/elections").header("Authorization", "Bearer forged.token.value")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content(objectMapper.writeValueAsString(validRequest())))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("[400] endDate before startDate fails custom @ValidDateRange")
+    void create_InvalidDateRange_400() throws Exception {
+        ElectionRequest r = validRequest();
+        r.setEndDate(r.getStartDate().minusHours(1));
+
+        mockMvc.perform(post("/elections").header("Authorization", ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(r)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"));
+                .andExpect(jsonPath("$.errors.electionRequest").value("endDate must be after startDate"));
     }
 
     @Test
-    @DisplayName("[Positive] Get election by ID returns 200 OK")
-    void getElectionById_Success_Returns200() throws Exception {
-        ElectionResponse response = new ElectionResponse();
-        response.setElectionId(1L);
-        response.setTitle("Student Union 2026");
-        response.setDescription("Council elections");
-        response.setStatus(ElectionStatus.ACTIVE);
-        response.setCandidates(List.of());
+    @DisplayName("[400] Missing required fields are listed individually")
+    void create_MissingFields_400() throws Exception {
+        mockMvc.perform(post("/elections").header("Authorization", ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.title").exists())
+                .andExpect(jsonPath("$.errors.startDate").exists())
+                .andExpect(jsonPath("$.errors.endDate").exists());
+    }
 
-        when(electionService.getElectionById(1L)).thenReturn(response);
+    @Test
+    @DisplayName("[200] List elections is paged and filterable")
+    void list_Paged_200() throws Exception {
+        when(electionService.getElections(eq(ElectionStatus.ACTIVE), any(), any()))
+                .thenReturn(PageResponse.from(new PageImpl<>(List.of(response(1L)))));
 
-        mockMvc.perform(get("/elections/1"))
+        mockMvc.perform(get("/elections?status=ACTIVE&page=0&size=10").header("Authorization", VOTER))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.electionId").value(1))
-                .andExpect(jsonPath("$.title").value("Student Union 2026"));
+                .andExpect(jsonPath("$.data.content[0].electionId").value(1))
+                .andExpect(jsonPath("$.data.page").value(0));
     }
 
     @Test
-    @DisplayName("[Negative] Get non-existent election returns 404 Not Found")
-    void getElectionById_NotFound_Returns404() throws Exception {
-        when(electionService.getElectionById(999L))
-                .thenThrow(new ElectionNotFoundException("Election not found with id: 999"));
+    @DisplayName("[400] Invalid enum / id type")
+    void badParams_400() throws Exception {
+        mockMvc.perform(get("/elections?status=PAUSED").header("Authorization", VOTER))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/elections/abc").header("Authorization", VOTER))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").exists());
+    }
 
-        mockMvc.perform(get("/elections/999"))
+    @Test
+    @DisplayName("[400] Negative id rejected by @Positive")
+    void negativeId_400() throws Exception {
+        mockMvc.perform(get("/elections/-3").header("Authorization", VOTER))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.id").exists());
+    }
+
+    @Test
+    @DisplayName("[404] Unknown election")
+    void get_NotFound_404() throws Exception {
+        when(electionService.getElectionById(99L)).thenThrow(new ElectionNotFoundException("Election not found with id: 99"));
+        mockMvc.perform(get("/elections/99").header("Authorization", VOTER))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404))
-                .andExpect(jsonPath("$.error").value("Not Found"))
-                .andExpect(jsonPath("$.message").value("Election not found with id: 999"));
+                .andExpect(jsonPath("$.message").value("Election not found with id: 99"));
     }
 
     @Test
-    @DisplayName("[Positive] Admin adds candidate returns 201 Created")
-    void addCandidate_Admin_Returns201() throws Exception {
-        CandidateRequest request = new CandidateRequest();
-        request.setCandidateName("Jane Doe");
-        request.setDescription("Student leader");
-
-        CandidateResponse response = new CandidateResponse();
-        response.setCandidateId(101L);
-        response.setCandidateName("Jane Doe");
-        response.setDescription("Student leader");
-        response.setElectionId(1L);
-
-        when(electionService.addCandidate(eq(1L), any(CandidateRequest.class))).thenReturn(response);
-
-        mockMvc.perform(post("/elections/1/candidates")
-                        .header("X-User-Role", "ADMIN")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.candidateId").value(101))
-                .andExpect(jsonPath("$.candidateName").value("Jane Doe"));
-    }
-
-    @Test
-    @DisplayName("[Negative] Voter attempting to add candidate throws AccessDenied")
-    void addCandidate_Voter_ThrowsAccessDenied() throws Exception {
-        CandidateRequest request = new CandidateRequest();
-        request.setCandidateName("Jane Doe");
-
-        mockMvc.perform(post("/elections/1/candidates")
-                        .header("X-User-Role", "VOTER")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    @DisplayName("[Positive] Get election status returns 200 OK")
-    void getElectionStatus_Returns200() throws Exception {
-        when(electionService.getElectionStatus(1L)).thenReturn(ElectionStatus.ACTIVE);
-
+    @DisplayName("[200] Status endpoint is public (used service-to-service)")
+    void status_Public_200() throws Exception {
+        when(electionService.getElectionStatus(1L)).thenReturn(
+                new ElectionStatusResponse(1L, "T", ElectionStatus.ACTIVE, null, null));
         mockMvc.perform(get("/elections/1/status"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.electionId").value(1))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+    }
+
+    @Test
+    @DisplayName("[200] PATCH partial update")
+    void patch_200() throws Exception {
+        when(electionService.patchElection(eq(1L), any())).thenReturn(response(1L));
+        mockMvc.perform(patch("/elections/1").header("Authorization", ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"new\"}"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("[204] DELETE / [409] DELETE while ACTIVE")
+    void delete_204_and_409() throws Exception {
+        mockMvc.perform(delete("/elections/2").header("Authorization", ADMIN))
+                .andExpect(status().isNoContent());
+
+        doThrow(new ConflictException("Cannot delete an election while voting is in progress"))
+                .when(electionService).deleteElection(3L);
+        mockMvc.perform(delete("/elections/3").header("Authorization", ADMIN))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("[201] ADMIN adds candidate; [403] VOTER cannot")
+    void addCandidate() throws Exception {
+        CandidateResponse c = new CandidateResponse();
+        c.setCandidateId(11L);
+        c.setCandidateName("Alice");
+        when(electionService.addCandidate(eq(1L), any())).thenReturn(c);
+
+        mockMvc.perform(post("/elections/1/candidates").header("Authorization", ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"candidateName\":\"Alice\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", endsWith("/elections/1/candidates/11")));
+
+        mockMvc.perform(post("/elections/1/candidates").header("Authorization", VOTER)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"candidateName\":\"Bob\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("[415] Non-JSON content type")
+    void unsupportedMediaType_415() throws Exception {
+        mockMvc.perform(post("/elections").header("Authorization", ADMIN)
+                        .contentType(MediaType.TEXT_PLAIN).content("hello"))
+                .andExpect(status().isUnsupportedMediaType());
     }
 }

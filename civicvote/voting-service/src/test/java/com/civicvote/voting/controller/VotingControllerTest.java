@@ -1,149 +1,153 @@
 package com.civicvote.voting.controller;
 
+import com.civicvote.voting.TestJwt;
+import com.civicvote.voting.config.SecurityConfig;
+import com.civicvote.voting.dto.ChainAuditReport;
 import com.civicvote.voting.dto.VoteRequest;
 import com.civicvote.voting.dto.VoteResponse;
-import com.civicvote.voting.exception.ElectionNotActiveException;
+import com.civicvote.voting.dto.VoteStatusResponse;
 import com.civicvote.voting.exception.GlobalExceptionHandler;
-import com.civicvote.voting.exception.InvalidVoteException;
+import com.civicvote.voting.exception.ServiceUnavailableException;
 import com.civicvote.voting.exception.UserAlreadyVotedException;
+import com.civicvote.voting.security.AuthenticatedUser;
+import com.civicvote.voting.security.JwtAuthenticationFilter;
 import com.civicvote.voting.security.JwtUtil;
+import com.civicvote.voting.security.RestSecurityHandlers;
 import com.civicvote.voting.service.VotingService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
+import static org.hamcrest.Matchers.endsWith;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(VotingController.class)
-@Import(GlobalExceptionHandler.class)
-@AutoConfigureMockMvc(addFilters = false)
-@DisplayName("Voting Controller — REST API End-to-End Validation Tests")
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtUtil.class,
+        RestSecurityHandlers.class, GlobalExceptionHandler.class})
+@DisplayName("Voting Controller — identity from JWT only, role rules, status codes")
 class VotingControllerTest {
 
-    @Autowired
-    private MockMvc mockMvc;
+    private static final String VOTER = TestJwt.bearer(42L, "VOTER");
+    private static final String ADMIN = TestJwt.bearer(1L, "ADMIN");
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @MockBean private VotingService votingService;
 
-    @MockBean
-    private VotingService votingService;
-
-    @MockBean
-    private JwtUtil jwtUtil;
+    private String body() throws Exception {
+        return objectMapper.writeValueAsString(new VoteRequest(1L, 10L));
+    }
 
     @Test
-    @DisplayName("[Positive] Cast vote returns 201 Created and response body")
-    void castVote_Success_Returns201() throws Exception {
-        VoteRequest request = new VoteRequest(1L, 10L);
-        VoteResponse response = new VoteResponse(100L, 1L, 10L, LocalDateTime.now(), "Vote recorded successfully");
+    @DisplayName("[201] VOTER casts a vote -> Location + receipt")
+    void castVote_201() throws Exception {
+        VoteResponse response = new VoteResponse(100L, 1L, 10L, LocalDateTime.now(), "ok");
+        response.setReceipt("hash");
+        when(votingService.castVote(any(), any())).thenReturn(response);
 
-        when(votingService.castVote(any(VoteRequest.class), eq(5L))).thenReturn(response);
-
-        mockMvc.perform(post("/votes")
-                        .header("X-User-Id", "5")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+        mockMvc.perform(post("/votes").header("Authorization", VOTER)
+                        .contentType(MediaType.APPLICATION_JSON).content(body()))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.voteId").value(100))
-                .andExpect(jsonPath("$.electionId").value(1))
-                .andExpect(jsonPath("$.candidateId").value(10))
-                .andExpect(jsonPath("$.message").value("Vote recorded successfully"));
+                .andExpect(header().string("Location", endsWith("/votes/100")))
+                .andExpect(jsonPath("$.data.receipt").value("hash"));
     }
 
     @Test
-    @DisplayName("[Negative] Duplicate vote returns 409 Conflict")
-    void castVote_DuplicateVote_Returns409() throws Exception {
-        VoteRequest request = new VoteRequest(1L, 10L);
+    @DisplayName("[Security fix] Forged X-User-Id header is ignored — voter id comes from the JWT")
+    void castVote_SpoofedUserIdIgnored() throws Exception {
+        when(votingService.castVote(any(), any()))
+                .thenReturn(new VoteResponse(1L, 1L, 10L, LocalDateTime.now(), "ok"));
 
-        when(votingService.castVote(any(VoteRequest.class), eq(5L)))
-                .thenThrow(new UserAlreadyVotedException("User has already voted in this election"));
+        mockMvc.perform(post("/votes").header("Authorization", VOTER).header("X-User-Id", "7")
+                        .contentType(MediaType.APPLICATION_JSON).content(body()))
+                .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/votes")
-                        .header("X-User-Id", "5")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409))
-                .andExpect(jsonPath("$.error").value("Conflict"))
-                .andExpect(jsonPath("$.message").value("User has already voted in this election"));
+        ArgumentCaptor<AuthenticatedUser> who = ArgumentCaptor.forClass(AuthenticatedUser.class);
+        verify(votingService).castVote(any(), who.capture());
+        assertEquals(42L, who.getValue().getUserId());
     }
 
     @Test
-    @DisplayName("[Negative] Vote on inactive election returns 400 Bad Request")
-    void castVote_InactiveElection_Returns400() throws Exception {
-        VoteRequest request = new VoteRequest(1L, 10L);
+    @DisplayName("[403] ADMIN cannot vote (separation of duties)")
+    void castVote_Admin_403() throws Exception {
+        mockMvc.perform(post("/votes").header("Authorization", ADMIN)
+                        .contentType(MediaType.APPLICATION_JSON).content(body()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(votingService);
+    }
 
-        when(votingService.castVote(any(VoteRequest.class), eq(5L)))
-                .thenThrow(new ElectionNotActiveException("Election is not active. Current status: CLOSED"));
+    @Test
+    @DisplayName("[401] No token")
+    void castVote_NoToken_401() throws Exception {
+        mockMvc.perform(post("/votes").contentType(MediaType.APPLICATION_JSON).content(body()))
+                .andExpect(status().isUnauthorized());
+    }
 
-        mockMvc.perform(post("/votes")
-                        .header("X-User-Id", "5")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+    @Test
+    @DisplayName("[400] Missing / non-positive ids")
+    void castVote_Invalid_400() throws Exception {
+        mockMvc.perform(post("/votes").header("Authorization", VOTER)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"electionId\":-1}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("Election is not active. Current status: CLOSED"));
+                .andExpect(jsonPath("$.errors.electionId").exists())
+                .andExpect(jsonPath("$.errors.candidateId").exists());
     }
 
     @Test
-    @DisplayName("[Negative] Vote with invalid candidate returns 400 Bad Request")
-    void castVote_InvalidCandidate_Returns400() throws Exception {
-        VoteRequest request = new VoteRequest(1L, 999L);
-
-        when(votingService.castVote(any(VoteRequest.class), eq(5L)))
-                .thenThrow(new InvalidVoteException("Candidate 999 does not belong to election 1"));
-
-        mockMvc.perform(post("/votes")
-                        .header("X-User-Id", "5")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"))
-                .andExpect(jsonPath("$.message").value("Candidate 999 does not belong to election 1"));
+    @DisplayName("[409] Duplicate vote")
+    void castVote_Duplicate_409() throws Exception {
+        when(votingService.castVote(any(), any())).thenThrow(new UserAlreadyVotedException("already voted"));
+        mockMvc.perform(post("/votes").header("Authorization", VOTER)
+                        .contentType(MediaType.APPLICATION_JSON).content(body()))
+                .andExpect(status().isConflict());
     }
 
     @Test
-    @DisplayName("[Negative] Cast vote with null electionId fails validation with 400 Bad Request")
-    void castVote_NullFields_Returns400() throws Exception {
-        VoteRequest request = new VoteRequest(null, 10L);
-
-        mockMvc.perform(post("/votes")
-                        .header("X-User-Id", "5")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"));
+    @DisplayName("[503] Downstream service unavailable")
+    void castVote_Downstream_503() throws Exception {
+        when(votingService.castVote(any(), any())).thenThrow(new ServiceUnavailableException("Result Service down"));
+        mockMvc.perform(post("/votes").header("Authorization", VOTER)
+                        .contentType(MediaType.APPLICATION_JSON).content(body()))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").value("Result Service down"));
     }
 
     @Test
-    @DisplayName("[Positive] Get vote status returns 200 OK and boolean status")
-    void getVoteStatus_Returns200() throws Exception {
-        when(votingService.hasVoted(5L, 1L)).thenReturn(true);
-
-        mockMvc.perform(get("/votes/status/1")
-                        .header("X-User-Id", "5"))
+    @DisplayName("[200] Vote status for the caller")
+    void status_200() throws Exception {
+        when(votingService.getVoteStatus(42L, 1L)).thenReturn(new VoteStatusResponse(1L, true, LocalDateTime.now()));
+        mockMvc.perform(get("/votes/status/1").header("Authorization", VOTER))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.electionId").value(1))
-                .andExpect(jsonPath("$.hasVoted").value(true));
+                .andExpect(jsonPath("$.data.hasVoted").value(true));
+    }
+
+    @Test
+    @DisplayName("[200] ADMIN audit / [403] VOTER audit")
+    void audit_RoleBased() throws Exception {
+        when(votingService.auditElection(eq(1L))).thenReturn(new ChainAuditReport(
+                1L, 3, 3, 0, true, null, "head", "Ledger intact", Instant.now()));
+
+        mockMvc.perform(get("/votes/audit/1").header("Authorization", ADMIN))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chainValid").value(true));
+
+        mockMvc.perform(get("/votes/audit/1").header("Authorization", VOTER))
+                .andExpect(status().isForbidden());
     }
 }
-

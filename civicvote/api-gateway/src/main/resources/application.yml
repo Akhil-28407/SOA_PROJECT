@@ -9,21 +9,30 @@ spring:
     gateway:
       discovery:
         locator:
-          enabled: true
-          lower-case-service-id: true
+          enabled: false             # only the explicit routes below are exposed (no accidental exposure)
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOrigins: "*"
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - DELETE
-              - OPTIONS
-            allowedHeaders: "*"
+            # Whitelisted browser origins only (was "*"). Override with CORS_ALLOWED_ORIGINS.
+            allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:8080,http://127.0.0.1:8080,http://localhost:5500,http://127.0.0.1:5500,http://localhost:3000}
+            allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+            allowedHeaders: [Authorization, Content-Type, X-Correlation-Id]
+            exposedHeaders: [Location, X-Correlation-Id]
+            maxAge: 3600
+      default-filters:
+        # Retry idempotent GETs once if an instance is momentarily unavailable
+        - name: Retry
+          args:
+            retries: 1
+            methods: GET
+            statuses: BAD_GATEWAY,SERVICE_UNAVAILABLE,GATEWAY_TIMEOUT
+            backoff:
+              firstBackoff: 100ms
+              maxBackoff: 500ms
+              factor: 2
       routes:
-        # Auth Service Routes (Direct + API Prefixed)
+        # lb://SERVICE-ID = resolve instances from Eureka + client-side load balancing
+        # ---- Auth Service ----
         - id: auth-service-direct
           uri: lb://AUTH-SERVICE
           predicates:
@@ -34,32 +43,42 @@ spring:
             - Path=/api/auth/**
           filters:
             - RewritePath=/api/auth(?<segment>/?.*), /auth$\{segment}
+        - id: user-service-direct
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/users,/users/**
+        - id: user-service-api
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/users,/api/users/**
+          filters:
+            - RewritePath=/api/users(?<segment>/?.*), /users$\{segment}
 
-        # Election Service Routes (Direct + API Prefixed)
+        # ---- Election Service ----
         - id: election-service-direct
           uri: lb://ELECTION-SERVICE
           predicates:
-            - Path=/elections/**
+            - Path=/elections,/elections/**
         - id: election-service-api
           uri: lb://ELECTION-SERVICE
           predicates:
-            - Path=/api/elections/**
+            - Path=/api/elections,/api/elections/**
           filters:
             - RewritePath=/api/elections(?<segment>/?.*), /elections$\{segment}
 
-        # Voting Service Routes (Direct + API Prefixed)
+        # ---- Voting Service ----
         - id: voting-service-direct
           uri: lb://VOTING-SERVICE
           predicates:
-            - Path=/votes/**
+            - Path=/votes,/votes/**
         - id: voting-service-api
           uri: lb://VOTING-SERVICE
           predicates:
-            - Path=/api/votes/**
+            - Path=/api/votes,/api/votes/**
           filters:
             - RewritePath=/api/votes(?<segment>/?.*), /votes$\{segment}
 
-        # Result Service Routes (Direct + API Prefixed)
+        # ---- Result Service ----
         - id: result-service-direct
           uri: lb://RESULT-SERVICE
           predicates:
@@ -75,15 +94,22 @@ eureka:
   client:
     service-url:
       defaultZone: http://${EUREKA_HOST:localhost}:8761/eureka/
+    registry-fetch-interval-seconds: 5    # pick up new / removed instances quickly
   instance:
     prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
 
 jwt:
   secret: ${JWT_SECRET:civicvote-super-secret-key-that-is-at-least-256-bits-long-for-hs256}
+  issuer: civicvote-auth-service
 
 management:
   endpoints:
     web:
       exposure:
         include: health,info,gateway
-
+  endpoint:
+    health:
+      show-details: always

@@ -1,114 +1,104 @@
 package com.civicvote.result.controller;
 
+import com.civicvote.result.TestJwt;
+import com.civicvote.result.config.SecurityConfig;
 import com.civicvote.result.dto.ResultResponse;
-import com.civicvote.result.dto.VoteEvent;
+import com.civicvote.result.exception.ApiException;
 import com.civicvote.result.exception.GlobalExceptionHandler;
+import com.civicvote.result.security.InternalApiKeyFilter;
+import com.civicvote.result.security.JwtAuthenticationFilter;
 import com.civicvote.result.security.JwtUtil;
+import com.civicvote.result.security.RestSecurityHandlers;
 import com.civicvote.result.service.ResultService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(ResultController.class)
-@Import(GlobalExceptionHandler.class)
-@AutoConfigureMockMvc(addFilters = false)
-@DisplayName("Result Controller — REST API End-to-End Validation Tests")
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, JwtUtil.class, InternalApiKeyFilter.class,
+        RestSecurityHandlers.class, GlobalExceptionHandler.class})
+@DisplayName("Result Controller — internal endpoint protection and result access")
 class ResultControllerTest {
 
-    @Autowired
-    private MockMvc mockMvc;
+    private static final String INTERNAL_KEY = "civicvote-internal-service-key-change-me";
+    private static final String VOTE_BODY = "{\"electionId\":1,\"candidateId\":10}";
 
-    @Autowired
-    private ObjectMapper objectMapper;
-
-    @MockBean
-    private ResultService resultService;
-
-    @MockBean
-    private JwtUtil jwtUtil;
+    @Autowired private MockMvc mockMvc;
+    @MockBean private ResultService resultService;
 
     @Test
-    @DisplayName("[Positive] Record vote event returns 200 OK")
-    void recordVote_Success_Returns200() throws Exception {
-        VoteEvent event = new VoteEvent(1L, 10L);
-        doNothing().when(resultService).recordVote(any(VoteEvent.class));
-
-        mockMvc.perform(post("/results/vote")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(event)))
+    @DisplayName("[200] Voting Service (internal API key) can record a tally")
+    void recordVote_WithInternalKey_200() throws Exception {
+        mockMvc.perform(post("/results/vote").header("X-Internal-Api-Key", INTERNAL_KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(VOTE_BODY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("recorded"));
+                .andExpect(jsonPath("$.message").value("Vote tallied"));
+        verify(resultService).recordVote(any());
     }
 
     @Test
-    @DisplayName("[Negative] Record vote event with null fields returns 400 Bad Request")
-    void recordVote_NullFields_Returns400() throws Exception {
-        VoteEvent event = new VoteEvent(null, null);
-
-        mockMvc.perform(post("/results/vote")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(event)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.error").value("Bad Request"));
+    @DisplayName("[Security fix] Anonymous caller can NOT inflate vote counts (401)")
+    void recordVote_Anonymous_401() throws Exception {
+        mockMvc.perform(post("/results/vote").contentType(MediaType.APPLICATION_JSON).content(VOTE_BODY))
+                .andExpect(status().isUnauthorized());
+        verifyNoInteractions(resultService);
     }
 
     @Test
-    @DisplayName("[Positive] Get results returns 200 OK and candidate results")
-    void getResults_Success_Returns200() throws Exception {
-        ResultResponse res1 = new ResultResponse(10L, "Candidate A", 3L, 60.0);
-        ResultResponse res2 = new ResultResponse(20L, "Candidate B", 2L, 40.0);
+    @DisplayName("[Security fix] Even an ADMIN user token can NOT call the internal endpoint (403)")
+    void recordVote_UserToken_403() throws Exception {
+        mockMvc.perform(post("/results/vote").header("Authorization", TestJwt.bearer(1L, "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON).content(VOTE_BODY))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(resultService);
+    }
 
-        when(resultService.getResults(1L)).thenReturn(List.of(res1, res2));
+    @Test
+    @DisplayName("[401] Wrong internal key")
+    void recordVote_WrongKey_401() throws Exception {
+        mockMvc.perform(post("/results/vote").header("X-Internal-Api-Key", "guess")
+                        .contentType(MediaType.APPLICATION_JSON).content(VOTE_BODY))
+                .andExpect(status().isUnauthorized());
+    }
 
-        mockMvc.perform(get("/results/1"))
+    @Test
+    @DisplayName("[200] Authenticated user gets results")
+    void getResults_200() throws Exception {
+        when(resultService.getResults(eq(1L), any()))
+                .thenReturn(List.of(new ResultResponse(10L, "Alice", 3L, 100.0)));
+        mockMvc.perform(get("/results/1").header("Authorization", TestJwt.bearer(1L, "ADMIN")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].candidateId").value(10))
-                .andExpect(jsonPath("$[0].voteCount").value(3))
-                .andExpect(jsonPath("$[0].percentage").value(60.0))
-                .andExpect(jsonPath("$[1].candidateId").value(20));
+                .andExpect(jsonPath("$.data[0].candidateName").value("Alice"));
     }
 
     @Test
-    @DisplayName("[Positive] Get winner returns 200 OK and winning candidate")
-    void getWinner_Success_Returns200() throws Exception {
-        ResultResponse winner = new ResultResponse(10L, "Candidate A", 5L, 100.0);
-
-        when(resultService.getWinner(1L)).thenReturn(winner);
-
-        mockMvc.perform(get("/results/1/winner"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.candidateId").value(10))
-                .andExpect(jsonPath("$.candidateName").value("Candidate A"))
-                .andExpect(jsonPath("$.voteCount").value(5))
-                .andExpect(jsonPath("$.percentage").value(100.0));
+    @DisplayName("[403] Voter before election closes (rule enforced in service)")
+    void getResults_VoterEarly_403() throws Exception {
+        when(resultService.getResults(eq(1L), any()))
+                .thenThrow(new ApiException(HttpStatus.FORBIDDEN, "Results are published to voters only after the election closes"));
+        mockMvc.perform(get("/results/1").header("Authorization", TestJwt.bearer(2L, "VOTER")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.success").value(false));
     }
 
     @Test
-    @DisplayName("[Negative] Get winner when no votes exist returns 404 Not Found")
-    void getWinner_NoVotes_Returns404() throws Exception {
-        when(resultService.getWinner(1L)).thenReturn(null);
-
-        mockMvc.perform(get("/results/1/winner"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("No votes recorded for this election"));
+    @DisplayName("[401] Results require a token")
+    void getResults_NoToken_401() throws Exception {
+        mockMvc.perform(get("/results/1")).andExpect(status().isUnauthorized());
     }
 }
-

@@ -10,3 +10,9 @@ pids/
 .idea/
 *.class
 
+
+# Local runtime / secrets
+*.pid
+.env
+.env.*
+!.env.example

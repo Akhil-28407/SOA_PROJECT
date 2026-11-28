@@ -2,22 +2,31 @@ package com.civicvote.auth.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+/**
+ * Public self-registration. Always creates a VOTER account — requesting role ADMIN is rejected
+ * with 403 (privilege escalation is not possible through the public API).
+ */
 public class RegisterRequest {
 
     @NotBlank(message = "Username is required")
-    @Size(min = 3, max = 50, message = "Username must be between 3 and 50 characters")
+    @Pattern(regexp = "^[A-Za-z0-9_.-]{3,50}$",
+            message = "Username must be 3-50 characters: letters, digits, '_', '.', '-'")
     private String username;
 
     @NotBlank(message = "Email is required")
     @Email(message = "Email must be valid")
+    @Size(max = 100, message = "Email must not exceed 100 characters")
     private String email;
 
     @NotBlank(message = "Password is required")
-    @Size(min = 6, max = 100, message = "Password must be between 6 and 100 characters")
+    @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).{8,100}$",
+            message = "Password must be 8-100 characters and contain at least one letter and one digit")
     private String password;
 
+    /** Optional; only "VOTER" (or empty) is accepted on public registration. */
     private String role;
 
     public RegisterRequest() {}

@@ -1,7 +1,10 @@
 package com.civicvote.auth.exception;
 
-public class InvalidCredentialsException extends RuntimeException {
+import org.springframework.http.HttpStatus;
+
+/** 401 — wrong email/password or invalid token. Message is deliberately generic (no user enumeration). */
+public class InvalidCredentialsException extends ApiException {
     public InvalidCredentialsException(String message) {
-        super(message);
+        super(HttpStatus.UNAUTHORIZED, message);
     }
 }

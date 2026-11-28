@@ -15,18 +15,53 @@ spring:
     hibernate:
       ddl-auto: update
     show-sql: false
+    open-in-view: false            # no lazy loading outside @Transactional service methods
     properties:
       hibernate:
         format_sql: true
     database-platform: org.hibernate.dialect.PostgreSQLDialect
 
+  data:
+    web:
+      pageable:
+        max-page-size: 100         # clients cannot request huge pages
+
+# ---------------- Service discovery ----------------
 eureka:
   client:
     service-url:
       defaultZone: http://${EUREKA_HOST:localhost}:8761/eureka/
+    healthcheck:
+      enabled: true                # actuator health (incl. DB) is reported to Eureka
+    registry-fetch-interval-seconds: 10
   instance:
     prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    metadata-map:
+      version: 1.0.0
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# ---------------- Security ----------------
 jwt:
   secret: ${JWT_SECRET:civicvote-super-secret-key-that-is-at-least-256-bits-long-for-hs256}
   expiration: ${JWT_EXPIRATION:86400000}
+  issuer: civicvote-auth-service
+
+# Public self-registration always creates VOTER accounts. The first ADMIN is
+# provisioned here at startup (only if no admin exists); further admins are
+# created / promoted by an existing admin through /users.
+app:
+  bootstrap-admin:
+    username: ${BOOTSTRAP_ADMIN_USERNAME:admin}
+    email: ${BOOTSTRAP_ADMIN_EMAIL:admin@civicvote.edu}
+    password: ${BOOTSTRAP_ADMIN_PASSWORD:AdminPass123!}

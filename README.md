@@ -51,3 +51,12 @@ The system uses a **microservice architecture** where authentication, election m
                          │    PostgreSQL     │
                          │     Database      │
                          └───────────────────┘
+
+## ✅ Review 1 — Rubric Implementation
+
+See **[civicvote/docs/REVIEW-1-RUBRIC-IMPLEMENTATION.md](civicvote/docs/REVIEW-1-RUBRIC-IMPLEMENTATION.md)** for how each rubric row is implemented, where the code is, and how to demo it.
+
+- Default admin (seeded at startup): `admin@civicvote.edu` / `AdminPass123!` — public registration creates VOTER accounts only.
+- All responses use one envelope: `{success, status, message, data | errors, path, timestamp}`.
+- Live demo: `cd civicvote && ./demo.sh` (add `DEMO_TAMPER=1` to show vote-ledger tamper detection).
+- Team workflow: [CONTRIBUTING.md](CONTRIBUTING.md) · CI: `.github/workflows/ci.yml`
