@@ -163,6 +163,7 @@ details.log .body{padding:0 16px 10px}
         <span class="muted small">Signed in as</span>
         <select id="sessionSelect" style="width:auto;min-width:220px"></select>
         <span id="rolePill"></span>
+        <button class="btn sm" id="gatewayBtn" onclick="changeGatewayUrl()" title="Click to change Gateway target URL">🌐 Gateway: 8080</button>
       </div>
       <div class="row">
         <button class="btn sm" id="adminQuick">Sign in as admin</button>
@@ -227,6 +228,24 @@ function errorText(r) {
 }
 function notify(r, okMsg) { if (r.ok) toast(okMsg || r.message || "Done", "ok"); else toast(errorText(r), r.status >= 500 || r.status === 0 ? "bad" : "warn"); return r.ok; }
 
+function getBaseUrl() {
+  const custom = store.get("cv.gatewayUrl", null);
+  if (custom) return custom.replace(/\/$/, "");
+  if (window.location.protocol.startsWith("http") && window.location.port === "8080") {
+    return "";
+  }
+  return "http://localhost:8080";
+}
+function changeGatewayUrl() {
+  const current = getBaseUrl() || "http://localhost:8080";
+  const next = prompt("API Gateway target URL (default: http://localhost:8080):", current);
+  if (next !== null) {
+    if (next.trim()) store.set("cv.gatewayUrl", next.trim());
+    else localStorage.removeItem("cv.gatewayUrl");
+    location.reload();
+  }
+}
+
 // ======================================================================
 // API client — every request is logged to the console panel
 // ======================================================================
@@ -242,8 +261,12 @@ async function api(method, path, body, opts = {}) {
   Object.assign(headers, opts.headers || {});
   const t0 = performance.now();
   let r;
+  const baseUrl = getBaseUrl();
+  const fullUrl = (path.startsWith("http://") || path.startsWith("https://"))
+    ? path
+    : `${baseUrl}${path.startsWith("/") ? "" : "/"}${path}`;
   try {
-    const res = await fetch(path, { method, headers, body: payload });
+    const res = await fetch(fullUrl, { method, headers, body: payload });
     const text = await res.text();
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch { json = null; }
