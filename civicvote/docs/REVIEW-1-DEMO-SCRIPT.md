@@ -7,13 +7,15 @@ The full technical write-up (file names, design decisions) is in [REVIEW-1-RUBRI
 
 ## A. Before the review (do this 10 minutes early)
 
-Open a terminal in `civicvote/`:
+Open a terminal in `civicvote/` and run **one command** (also after a laptop restart):
 
 ```bash
-./dev-db.sh start                     # private PostgreSQL on port 5433 + the 4 databases
-mvn -B clean package -DskipTests      # build the 6 jars (~30 s)
-./start-all.sh                        # Eureka → Auth → Election → Voting → Result → Gateway
+./start-all.sh
 ```
+It starts the private PostgreSQL if needed, builds missing jars, starts all 6 services in order, restarts any service that is frozen, and prints the real error if something fails.
+
+> **Rebuilding?** Run `./stop-all.sh` first, then `mvn -B clean package -DskipTests`, then `./start-all.sh`.
+> Replacing a jar while its service is running freezes that service.
 
 Then open these browser tabs:
 1. **http://localhost:8080**: the CivicVote console (the main demo)
@@ -25,7 +27,7 @@ Rehearsal check: in the console click **Sign in as admin** and then **Rubric liv
 > If something fails: `./service.sh status` shows which service is down. Restart it with `./service.sh start <name>` and check `logs/<name>.log`.
 > To wipe all demo data and start clean: `./stop-all.sh && ./dev-db.sh reset && ./start-all.sh`.
 
-After the review: `./stop-all.sh && ./dev-db.sh stop`
+After the review: `./stop-all.sh --db` (stops the services and the database)
 
 ---
 

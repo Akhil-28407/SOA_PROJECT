@@ -59,8 +59,13 @@ public class JsonErrorWebExceptionHandler implements ErrorWebExceptionHandler {
             message = "Target microservice did not respond in time";
         }
 
-        log.error("[GATEWAY-ERROR] {} {} -> {} : {}", exchange.getRequest().getMethod(),
-                exchange.getRequest().getURI().getPath(), status.value(), ex.toString());
+        if (status.is5xxServerError()) {
+            log.error("[GATEWAY-ERROR] {} {} -> {} : {}", exchange.getRequest().getMethod(),
+                    exchange.getRequest().getURI().getPath(), status.value(), ex.toString());
+        } else {   // client errors (e.g. a browser asking for /favicon.ico) are not server failures
+            log.debug("[GATEWAY] {} {} -> {}", exchange.getRequest().getMethod(),
+                    exchange.getRequest().getURI().getPath(), status.value());
+        }
         return errorWriter.write(exchange, status, message);
     }
 

@@ -22,7 +22,13 @@ NAME="$SVC"; [ -n "$3" ] && NAME="$SVC-$3"          # extra instances get their 
 
 case "$1" in
   stop)
-    [ -f "pids/$NAME.pid" ] && kill "$(cat "pids/$NAME.pid")" 2>/dev/null && rm -f "pids/$NAME.pid" && echo "Stopped $NAME" || echo "$NAME is not running (no PID file)";;
+    PID=$(cat "pids/$NAME.pid" 2>/dev/null)
+    if [ -n "$PID" ] && ps -p "$PID" -o command= 2>/dev/null | grep -q "$SVC-1.0.0.jar"; then
+      kill "$PID" && echo "Stopped $NAME"
+    else
+      echo "$NAME is not running"
+    fi
+    rm -f "pids/$NAME.pid";;
   start)
     echo " $SERVICES " | grep -q " $SVC " || { echo "Unknown service: $SVC"; exit 1; }
     [ -f "$SVC/target/$SVC-1.0.0.jar" ] || { echo "Build first: mvn -B clean package -DskipTests"; exit 1; }

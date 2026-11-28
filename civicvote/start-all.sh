@@ -1,119 +1,98 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# CivicVote Technologies — Microservices Platform Startup Script
+# CivicVote — start the whole platform (safe to run again, e.g. after a reboot)
+#   1. starts the private PostgreSQL (./dev-db.sh) if the database port is closed
+#   2. builds the jars if they are missing
+#   3. starts Eureka -> Auth -> Election -> Voting -> Result -> Gateway,
+#      skipping any service that is already running
+#   4. if a service dies on startup, prints the real error from its log
+#   5. restarts our own services that hold their port but no longer answer HTTP
+# Tip: run ./stop-all.sh BEFORE rebuilding with mvn — a running JVM breaks when its jar is replaced.
 # ==============================================================================
-
-set -e
-
+set -u
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LOG_DIR="$PROJECT_DIR/logs"
-PID_DIR="$PROJECT_DIR/pids"
-
+cd "$PROJECT_DIR"
+LOG_DIR="$PROJECT_DIR/logs"; PID_DIR="$PROJECT_DIR/pids"
 mkdir -p "$LOG_DIR" "$PID_DIR"
 
-export DB_PORT="${DB_PORT:-5433}"
-export DB_HOST="${DB_HOST:-localhost}"
-export DB_USERNAME="${DB_USERNAME:-postgres}"
-export DB_PASSWORD="${DB_PASSWORD:-postgres}"
-export EUREKA_HOST="${EUREKA_HOST:-localhost}"
+export DB_PORT="${DB_PORT:-5433}" DB_HOST="${DB_HOST:-localhost}" DB_USERNAME="${DB_USERNAME:-postgres}" \
+       DB_PASSWORD="${DB_PASSWORD:-postgres}" EUREKA_HOST="${EUREKA_HOST:-localhost}"
 
-if [ -x "/opt/homebrew/opt/openjdk/bin/java" ]; then
-  JAVA_CMD="/opt/homebrew/opt/openjdk/bin/java"
-elif command -v java >/dev/null 2>&1; then
-  JAVA_CMD="java"
+JAVA_CMD="java"; [ -x /opt/homebrew/opt/openjdk/bin/java ] && JAVA_CMD=/opt/homebrew/opt/openjdk/bin/java
+command -v "$JAVA_CMD" >/dev/null || { echo "Java not found. Install a JDK 17+ first."; exit 1; }
+
+GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; NC='\033[0m'
+SERVICES=("eureka-server:8761" "auth-service:8081" "election-service:8082" "voting-service:8083" "result-service:8084" "api-gateway:8080")
+
+echo "==================================================================="
+echo "  CivicVote — starting the microservice platform"
+echo "==================================================================="
+
+# ---- 1. database ------------------------------------------------------------
+if nc -z 127.0.0.1 "$DB_PORT" 2>/dev/null || [ "$DB_HOST" != "localhost" ]; then
+  echo -e "[db]  PostgreSQL reachable on $DB_HOST:$DB_PORT ${GREEN}[OK]${NC}"
 else
-  echo "Error: Java runtime not found!"
-  exit 1
+  echo -e "[db]  PostgreSQL is not running on port $DB_PORT ${YELLOW}— starting it with ./dev-db.sh${NC}"
+  ./dev-db.sh start || { echo -e "${RED}Could not start the database. See .pgdata/server.log${NC}"; exit 1; }
 fi
 
-echo "==================================================================="
-echo "  CivicVote Technologies — Starting Microservice Ecosystem"
-echo "==================================================================="
-echo "  Java Command  : $JAVA_CMD"
-echo "  Database Port : $DB_PORT"
-echo "  Database User : $DB_USERNAME"
-echo "  Logs Dir      : $LOG_DIR"
-echo "==================================================================="
+# ---- 2. jars ----------------------------------------------------------------
+missing=0
+for entry in "${SERVICES[@]}"; do svc=${entry%%:*}; [ -f "$svc/target/$svc-1.0.0.jar" ] || missing=1; done
+if [ $missing -eq 1 ]; then
+  echo "[build] jars missing — running: mvn -B -q clean package -DskipTests (about 1 minute)"
+  mvn -B -q clean package -DskipTests || { echo -e "${RED}Build failed.${NC}"; exit 1; }
+fi
 
-# Helper function to wait for a port
-wait_for_port() {
-  local service_name="$1"
-  local port="$2"
-  local max_wait=30
-  local count=0
-
-  printf "Waiting for %-18s on port %-4s..." "$service_name" "$port"
-  while ! nc -z 127.0.0.1 "$port" 2>/dev/null; do
-    sleep 1
-    count=$((count + 1))
-    if [ $count -ge $max_wait ]; then
-      echo " [FAILED after ${max_wait}s]"
-      echo "Check log file: $LOG_DIR/${service_name}.log"
-      exit 1
+# ---- 3. services ------------------------------------------------------------
+start_service() {
+  local svc=$1 port=$2 n=$3
+  printf "[%s/6] %-17s :%s " "$n" "$svc" "$port"
+  if nc -z 127.0.0.1 "$port" 2>/dev/null; then
+    # an open port is not enough: the service must actually answer HTTP
+    if [ "$(curl -s -m 4 -o /dev/null -w '%{http_code}' "http://localhost:$port/actuator/health")" != "000" ]; then
+      echo -e "${GREEN}[already running]${NC}"; return 0
     fi
+    local old; old=$(lsof -ti tcp:"$port" -sTCP:LISTEN 2>/dev/null | head -1)
+    if ps -p "$old" -o command= 2>/dev/null | grep -q "$svc-1.0.0.jar"; then
+      printf "${YELLOW}[frozen (e.g. its jar was rebuilt while running) — restarting]${NC} "
+      kill "$old" 2>/dev/null; sleep 3; kill -9 "$old" 2>/dev/null
+    else
+      echo -e "${RED}[port $port is used by another program (PID $old) — free it and retry]${NC}"; return 1
+    fi
+  fi
+  nohup "$JAVA_CMD" -jar "$svc/target/$svc-1.0.0.jar" > "$LOG_DIR/$svc.log" 2>&1 &
+  local pid=$!
+  echo "$pid" > "$PID_DIR/$svc.pid"
+  for _ in $(seq 1 90); do
+    if nc -z 127.0.0.1 "$port" 2>/dev/null; then echo -e "${GREEN}[ONLINE]${NC}"; return 0; fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo -e "${RED}[CRASHED]${NC}"
+      echo "------ last error in logs/$svc.log ------"
+      grep -E "Caused by|APPLICATION FAILED|Description:|Action:|ERROR" "$LOG_DIR/$svc.log" | tail -5
+      echo "-----------------------------------------"
+      return 1
+    fi
+    printf "."; sleep 1
   done
-  echo " [ONLINE]"
+  echo -e "${RED}[not up after 90s — see logs/$svc.log]${NC}"; return 1
 }
 
-# 1. Start Eureka Server
-echo ""
-echo "[1/6] Launching Eureka Discovery Server (Port 8761)..."
-nohup "$JAVA_CMD" -jar "$PROJECT_DIR/eureka-server/target/eureka-server-1.0.0.jar" \
-  > "$LOG_DIR/eureka-server.log" 2>&1 &
-echo $! > "$PID_DIR/eureka-server.pid"
-wait_for_port "eureka-server" 8761
+n=1
+for entry in "${SERVICES[@]}"; do
+  start_service "${entry%%:*}" "${entry##*:}" "$n" || { echo -e "${RED}Startup stopped. Fix the error above, then run ./start-all.sh again.${NC}"; exit 1; }
+  n=$((n + 1))
+done
 
-# 2. Start Auth Service
-echo ""
-echo "[2/6] Launching Auth Service (Port 8081)..."
-nohup "$JAVA_CMD" -jar "$PROJECT_DIR/auth-service/target/auth-service-1.0.0.jar" \
-  > "$LOG_DIR/auth-service.log" 2>&1 &
-echo $! > "$PID_DIR/auth-service.pid"
-wait_for_port "auth-service" 8081
+printf "Waiting for all services to register in Eureka"
+for _ in $(seq 1 40); do
+  up=$(curl -s -H 'Accept: application/json' http://localhost:8761/eureka/apps | grep -o '"status":"UP"' | wc -l | tr -d ' ')
+  [ "${up:-0}" -ge 5 ] && break; printf "."; sleep 1
+done
+echo -e " ${GREEN}[$up instances UP]${NC}"
 
-# 3. Start Election Service
-echo ""
-echo "[3/6] Launching Election Service (Port 8082)..."
-nohup "$JAVA_CMD" -jar "$PROJECT_DIR/election-service/target/election-service-1.0.0.jar" \
-  > "$LOG_DIR/election-service.log" 2>&1 &
-echo $! > "$PID_DIR/election-service.pid"
-wait_for_port "election-service" 8082
-
-# 4. Start Voting Service
-echo ""
-echo "[4/6] Launching Voting Service (Port 8083)..."
-nohup "$JAVA_CMD" -jar "$PROJECT_DIR/voting-service/target/voting-service-1.0.0.jar" \
-  > "$LOG_DIR/voting-service.log" 2>&1 &
-echo $! > "$PID_DIR/voting-service.pid"
-wait_for_port "voting-service" 8083
-
-# 5. Start Result Service
-echo ""
-echo "[5/6] Launching Result Service (Port 8084)..."
-nohup "$JAVA_CMD" -jar "$PROJECT_DIR/result-service/target/result-service-1.0.0.jar" \
-  > "$LOG_DIR/result-service.log" 2>&1 &
-echo $! > "$PID_DIR/result-service.pid"
-wait_for_port "result-service" 8084
-
-# 6. Start API Gateway
-echo ""
-echo "[6/6] Launching Spring Cloud API Gateway (Port 8080)..."
-nohup "$JAVA_CMD" -jar "$PROJECT_DIR/api-gateway/target/api-gateway-1.0.0.jar" \
-  > "$LOG_DIR/api-gateway.log" 2>&1 &
-echo $! > "$PID_DIR/api-gateway.pid"
-wait_for_port "api-gateway" 8080
-
-echo ""
 echo "==================================================================="
-echo "  All 6 CivicVote Microservices are ONLINE and OPERATIONAL!"
-echo "==================================================================="
-echo "  API Gateway Dashboard : http://localhost:8080"
-echo "  Eureka Registry       : http://localhost:8761"
-echo "  Auth Service          : http://localhost:8081"
-echo "  Election Service      : http://localhost:8082"
-echo "  Voting Service        : http://localhost:8083"
-echo "  Result Service        : http://localhost:8084"
-echo "==================================================================="
-echo "  To run live demonstration: ./demo.sh"
-echo "  To stop all services     : ./stop-all.sh"
+echo -e "  ${GREEN}CivicVote is running.${NC}  Open http://localhost:8080"
+echo "  Eureka dashboard : http://localhost:8761"
+echo "  Live demo        : ./demo.sh        Stop everything: ./stop-all.sh"
 echo "==================================================================="
