@@ -114,3 +114,49 @@ Mention: *"There are also 106 automated unit and security tests, run with `mvn v
 | How does the hash chain detect tampering? | Each hash covers the previous hash plus the vote data. Editing any vote changes its hash, and deleting one breaks the next link. |
 | What if the Result Service saves the tally but the vote commit fails? | Rare, but it would overcount by 1. The next step is the Outbox/Saga pattern with a message broker. |
 | Is the voter identity sent to the Result Service? | No. Only `{electionId, candidateId}`, so the tally stays anonymous. |
+
+---
+
+## D. Review 2 additions (about 8 extra minutes)
+
+Details: [REVIEW-2-RUBRIC-IMPLEMENTATION.md](REVIEW-2-RUBRIC-IMPLEMENTATION.md)
+
+**1. Load balancing (Rubric 3)**
+```bash
+./service.sh start election-service 8092
+```
+Wait ~10 s → **Service registry** shows two ELECTION-SERVICE cards → **Load balancing → Send 12 requests**.
+*"Each response carries X-Served-By. The gateway resolves `lb://ELECTION-SERVICE` from Eureka and spreads requests round-robin across both instances, with no configuration change."*
+
+**2. Gateway circuit breaker (Rubrics 1 & 3)**
+```bash
+./service.sh stop election-service 8092
+```
+```bash
+./service.sh stop election-service
+```
+Open **Elections**. *"With no instance left, the gateway's circuit breaker answers a clean JSON 503 SERVICE_UNAVAILABLE instead of a connection error. Retry sits inside the breaker, so one failed instance is retried on another before we give up."* Then `./service.sh start election-service`.
+
+**3. JWT expiration handling (Rubric 2)**
+- **Sign in / register → Decode JWT**: show `typ: access`, `exp`, and the countdown in the Sessions table.
+- For a live expiry: `./service.sh stop auth-service && JWT_EXPIRATION=60000 ./service.sh start auth-service`, sign in again, wait 1 minute, then click anything. A toast appears: *"Access token expired → renewed automatically"*. The API console shows `401 TOKEN_EXPIRED` → `POST /auth/refresh` → retried `200`.
+- **Rubric live checks → Review 2 group**: refresh rotation, a refresh token rejected as an access token, `WWW-Authenticate`, tampered token.
+
+**4. Testing (Rubric 4)**: in the terminal:
+```bash
+mvn -B verify
+```
+*"Unit tests use JUnit 5, Mockito and AssertJ. The integration tests boot the real Spring Boot service against an embedded PostgreSQL. The contract tests check providers and consumers against the same JSON contracts in `contracts/`. JaCoCo reports coverage."*
+Open `voting-service/target/site/jacoco/index.html`, and point at `VotingFlowIT.resultFailureRollsBack` and `ResultFlowIT.concurrentIncrementsAreAtomic`.
+
+**5. Review-1 tasks (Rubric 5)**: GitHub → Actions (green run), commit history per member, `docs/REVIEW-2-RUBRIC-IMPLEMENTATION.md` §5.
+
+### Extra viva questions for Review 2
+| Question | Answer |
+|---|---|
+| Why refresh tokens? | A short-lived access token limits what a stolen token can do. The refresh token renews it without asking for the password again, and rotation means each refresh token is replaced on use. |
+| How does the service tell "expired" from "forged"? | jjwt checks the signature **before** the expiry, so `ExpiredJwtException` only happens for genuine tokens → `TOKEN_EXPIRED`. Anything else → `TOKEN_INVALID`. |
+| What load-balancing algorithm? | Spring Cloud LoadBalancer round-robin over the healthy instances Eureka reports, cached for 5 s. |
+| Unit vs integration vs contract test? | Unit: one class with mocks. Integration: the real Spring context with a real DB and HTTP stack. Contract: provider and consumer verified against the same agreed request/response shape. |
+| Why embedded PostgreSQL and not H2? | It's the same engine as production. The atomic `INSERT … ON CONFLICT` upsert and the constraint names only exist in PostgreSQL. |
+| What does Failsafe add over Surefire? | It runs `*IT` tests in the `integration-test`/`verify` phases, after packaging, and still lets clean-up run when a test fails. |

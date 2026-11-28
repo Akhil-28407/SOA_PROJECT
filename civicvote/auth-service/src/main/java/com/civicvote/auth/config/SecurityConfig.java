@@ -17,7 +17,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 /**
  * Stateless JWT security for the Auth Service.
- *  - PUBLIC : POST /auth/register, POST /auth/login, GET /auth/validate, /actuator/health
+ *  - PUBLIC : POST /auth/register, POST /auth/login, POST /auth/refresh, GET /auth/validate, /actuator/health
  *  - AUTH   : GET /auth/me, /users/me/**
  *  - ADMIN  : everything else under /users/** (also enforced with @PreAuthorize)
  */
@@ -51,7 +51,7 @@ public class SecurityConfig {
                 .authenticationEntryPoint(restSecurityHandlers)
                 .accessDeniedHandler(restSecurityHandlers))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login").permitAll()
+                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/refresh").permitAll()
                 .requestMatchers(HttpMethod.GET, "/auth/validate").permitAll()
                 .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                 .requestMatchers("/auth/me", "/users/me", "/users/me/**").authenticated()

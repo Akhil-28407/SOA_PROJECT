@@ -19,8 +19,9 @@ import java.util.Set;
  * Edge security for every routed request:
  *  1. STRIP identity headers a client might forge (X-User-*, X-Internal-Api-Key).
  *  2. BLOCK internal-only endpoints from the outside world (403).
- *  3. Let PUBLIC endpoints through (login/register/token introspection).
- *  4. Everything else needs a valid JWT (signature + expiry + issuer), else 401.
+ *  3. Let PUBLIC endpoints through (login/register/refresh/token introspection).
+ *  4. Everything else needs a valid ACCESS JWT (signature + expiry + issuer + typ), else 401 with
+ *     code TOKEN_MISSING / TOKEN_EXPIRED / TOKEN_INVALID and a WWW-Authenticate header.
  *  5. Forward trusted user context (X-User-Id / Name / Role) taken from the VERIFIED token.
  * Each microservice re-validates the JWT itself (defence in depth).
  */
@@ -28,8 +29,8 @@ import java.util.Set;
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     private static final Set<String> PUBLIC_PATHS = Set.of(
-            "/auth/login", "/auth/register", "/auth/validate",
-            "/api/auth/login", "/api/auth/register", "/api/auth/validate");
+            "/auth/login", "/auth/register", "/auth/refresh", "/auth/validate",
+            "/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/validate");
 
     /** Service-to-service endpoints that must never be reachable through the gateway. */
     private static final List<String> INTERNAL_PATHS = List.of("/results/vote", "/api/results/vote");
@@ -66,23 +67,34 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
             return chain.filter(sanitizedExchange);
         }
 
-        // 4. JWT required
+        // 4. JWT required: missing / expired / invalid are reported separately (RFC 6750 WWW-Authenticate)
         String authHeader = sanitized.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return errorWriter.write(exchange, HttpStatus.UNAUTHORIZED,
+            exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer realm=\"civicvote\"");
+            return errorWriter.write(exchange, HttpStatus.UNAUTHORIZED, "TOKEN_MISSING",
                     "Missing or malformed Authorization header (expected 'Bearer <JWT>')");
         }
         String token = authHeader.substring(7);
-        if (!jwtUtil.isTokenValid(token)) {
-            return errorWriter.write(exchange, HttpStatus.UNAUTHORIZED, "Invalid or expired JWT token");
+        JwtUtil.Verification verification = jwtUtil.verify(token);
+        if (verification.status() == JwtUtil.TokenStatus.EXPIRED) {
+            exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE,
+                    "Bearer realm=\"civicvote\", error=\"invalid_token\", error_description=\"The access token expired\"");
+            return errorWriter.write(exchange, HttpStatus.UNAUTHORIZED, "TOKEN_EXPIRED",
+                    "Access token expired at " + verification.expiredAt() + ". Obtain a new one with POST /auth/refresh");
+        }
+        if (verification.status() != JwtUtil.TokenStatus.VALID) {
+            exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE,
+                    "Bearer realm=\"civicvote\", error=\"invalid_token\", error_description=\"The access token is invalid\"");
+            return errorWriter.write(exchange, HttpStatus.UNAUTHORIZED, "TOKEN_INVALID",
+                    "Invalid access token (bad signature, wrong issuer, malformed, or not an access token)");
         }
 
         // 5. forward trusted identity derived from the verified token
-        Long userId = jwtUtil.extractUserId(token);
-        String username = jwtUtil.extractUsername(token);
-        String role = jwtUtil.extractRole(token);
+        Object userIdClaim = verification.claims().get("userId");
+        String username = verification.claims().get("username", String.class);
+        String role = verification.claims().get("role", String.class);
         ServerHttpRequest withIdentity = sanitized.mutate()
-                .header("X-User-Id", userId != null ? String.valueOf(userId) : "")
+                .header("X-User-Id", userIdClaim instanceof Number n ? String.valueOf(n.longValue()) : "")
                 .header("X-User-Name", username != null ? username : "")
                 .header("X-User-Role", role != null ? role : "")
                 .build();

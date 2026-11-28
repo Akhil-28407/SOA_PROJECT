@@ -193,14 +193,38 @@ async function api(method, path, body, opts = {}) {
     r = {
       ok: res.ok, status: res.status, body: json ?? text, data: json?.data,
       message: json?.message || (res.status === 204 ? "No Content" : res.statusText),
-      errors: json?.errors, location: res.headers.get("Location"), corr: res.headers.get("X-Correlation-Id"),
+      errors: json?.errors, code: json?.code, location: res.headers.get("Location"), corr: res.headers.get("X-Correlation-Id"),
+      servedBy: res.headers.get("X-Served-By"), www: res.headers.get("WWW-Authenticate"),
       ms: Math.round(performance.now() - t0)
     };
   } catch (e) {
     r = { ok: false, status: 0, message: `Network error: ${e.message}`, ms: Math.round(performance.now() - t0) };
   }
   if (!opts.silent) logCall(method, path, headers, payload, r);
+  // Expiration handling: an expired ACCESS token is renewed with the REFRESH token, then the call is retried once
+  if (r.status === 401 && r.code === "TOKEN_EXPIRED" && !("token" in opts) && !opts.noRefresh && S.session?.refreshToken) {
+    if (await refreshSession(true)) return api(method, path, body, { ...opts, noRefresh: true });
+  }
   return r;
+}
+
+async function refreshSession(auto) {
+  const s = S.session;
+  if (!s?.refreshToken) return false;
+  const r = await api("POST", "/auth/refresh", { refreshToken: s.refreshToken }, { token: null, noRefresh: true });
+  if (!r.ok) { toast(`Session could not be refreshed: ${r.message}\nPlease sign in again.`, "warn"); return false; }
+  useSession(addSession(r.data), true);
+  toast(auto ? "Access token expired → renewed automatically with the refresh token (POST /auth/refresh)" : "Tokens refreshed (rotation: new access + refresh token)", "ok");
+  return true;
+}
+function jwtPayload(token) {
+  try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); } catch { return {}; }
+}
+function expiresIn(token) {
+  const exp = jwtPayload(token).exp; if (!exp) return "—";
+  const sec = Math.round(exp - Date.now() / 1000);
+  if (sec <= 0) return "expired";
+  return sec > 3600 ? `${Math.floor(sec / 3600)}h ${Math.floor(sec % 3600 / 60)}m` : `${Math.floor(sec / 60)}m ${pad(sec % 60)}s`;
 }
 
 function logCall(method, path, headers, payload, r) {
@@ -229,10 +253,10 @@ function renderConsole() {
 // ======================================================================
 // Sessions (switch between admin and voters during the demo)
 // ======================================================================
-function sessionFrom(d) { return { token: d.token, userId: d.userId, username: d.username, email: d.email, role: d.role }; }
+function sessionFrom(d) { return { token: d.token, refreshToken: d.refreshToken, userId: d.userId, username: d.username, email: d.email, role: d.role }; }
 function saveSessions() { store.set("cv.session", S.session); store.set("cv.sessions", S.sessions); }
 function addSession(d) { const s = sessionFrom(d); S.sessions[s.username] = s; saveSessions(); return s; }
-function useSession(s) { S.session = s; if (s) S.sessions[s.username] = s; saveSessions(); renderTopbar(); render(); }
+function useSession(s, quiet) { S.session = s; if (s) S.sessions[s.username] = s; saveSessions(); renderTopbar(); if (!quiet) render(); }
 
 async function login(email, password) {
   const r = await api("POST", "/auth/login", { email, password }, { token: null });
@@ -358,7 +382,16 @@ function overview() {
         <p class="muted small">Voting → Election (status, candidates) and Voting → Result (anonymous tally + internal API key) use OpenFeign with Resilience4j circuit breakers.</p>
       </div>
     </div>
-    <div class="grid g5 mt">${rub.map(([k, t, d, link]) => `
+    <h2 class="mt" style="margin-top:22px">Review 2 — advanced implementation, integration & testing</h2>
+    <div class="grid g5">${[
+      ["1", "Services & discovery", "Multi-instance services (SERVER_PORT), X-Served-By, health-aware Eureka, Feign circuit breakers + fallbacks.", "registry"],
+      ["2", "JWT & security", "Access (15 min) + refresh (7 days) tokens with rotation, TOKEN_EXPIRED / TOKEN_INVALID codes, WWW-Authenticate, auto-refresh.", "auth"],
+      ["3", "Gateway & integration", "lb:// round-robin load balancing, per-route circuit breaker + retry, timeouts, JSON fallback, correlation ids.", "registry"],
+      ["4", "Testing", "Unit (JUnit 5 + AssertJ), integration on real PostgreSQL (Spring Boot Test), consumer + provider contract tests, JaCoCo.", "tests"],
+      ["5", "Review-1 tasks", "All Review-1 items done, demonstrable in this console and pushed to GitHub with CI.", "tests"],
+    ].map(([k, t, d, link]) => `<div class="card rubric-card"><h3><span class="pill s-info">R2·${k}</span></h3><b>${esc(t)}</b><p class="muted small">${esc(d)}</p><a class="btn sm" href="#${link}">Show →</a></div>`).join("")}</div>
+    <h2 style="margin-top:22px">Review 1</h2>
+    <div class="grid g5">${rub.map(([k, t, d, link]) => `
       <div class="card rubric-card"><h3><span class="pill s-acc">${k}</span></h3><b>${esc(t)}</b>
         <p class="muted small">${esc(d)}</p>${link ? `<a class="btn sm" href="#${link}">Show →</a>` : `<span class="muted small">See GitHub: Actions, PRs, CONTRIBUTING.md</span>`}</div>`).join("")}
     </div>`;
@@ -374,6 +407,14 @@ async function registry() {
       <div class="row"><label class="row small" style="margin:0"><input type="checkbox" id="autoRef" style="width:auto" checked> auto-refresh 4s</label>
       <button class="btn" id="refBtn">Refresh</button><a class="btn" href="http://localhost:8761" target="_blank" rel="noopener">Eureka dashboard ↗</a></div></div>
     <div class="grid g5" id="svcGrid"><div class="empty">Loading…</div></div>
+    <div class="card mt"><div class="row spread"><h2>Load balancing (client-side, round-robin)</h2>
+        <div class="row"><select id="lbTarget" style="width:auto"><option value="/elections?size=1">ELECTION-SERVICE · GET /elections</option>
+          <option value="/votes/me">VOTING-SERVICE · GET /votes/me</option><option value="/auth/me">AUTH-SERVICE · GET /auth/me</option></select>
+          <button class="btn primary" id="lbRun">Send 12 requests</button></div></div>
+      <p class="small muted">Each service adds an <code>X-Served-By</code> header with its Eureka instance id. Start a second instance and the gateway spreads requests across both automatically:</p>
+      <div class="cmd mb"><code>./service.sh start election-service 8092</code><button class="btn sm" onclick="copy('./service.sh start election-service 8092')">Copy</button>
+        <code>./service.sh start voting-service 8093</code><button class="btn sm" onclick="copy('./service.sh start voting-service 8093')">Copy</button></div>
+      <div id="lbBox" class="muted small">Sign in, then click <b>Send 12 requests</b>.</div></div>
     <div class="card mt"><h2>Fault-tolerance demo (run in a terminal inside <code>civicvote/</code>)</h2>
       <p class="muted small">Stop a service and watch it go DOWN here (Eureka evicts it within ~30 s). Then try voting: you get a clean <b>503</b>, the vote is <b>rolled back</b>, and after a few failures the circuit breaker opens. Start it again and it re-registers automatically.</p>
       <table><thead><tr><th>Service</th><th>Stop</th><th>Start</th></tr></thead><tbody>
@@ -384,6 +425,7 @@ async function registry() {
       <ul class="tight small muted mt">
         <li><b>result-service stopped</b> → vote returns 503 "Your vote was NOT recorded"; the voter can retry later (transaction rolled back).</li>
         <li><b>election-service stopped</b> → voting fails closed (503); admin results still load with generic names (graceful degradation).</li>
+        <li><b>All instances of a service stopped</b> → the <b>gateway circuit breaker</b> answers <code>503 SERVICE_UNAVAILABLE</code> JSON instead of a connection error.</li>
       </ul>
     </div>`;
   const load = async () => {
@@ -402,6 +444,15 @@ async function registry() {
     }).join("");
   };
   $("#refBtn").onclick = load;
+  $("#lbRun").onclick = async () => {
+    if (!S.session) return toast("Sign in first", "warn");
+    const target = $("#lbTarget").value, counts = {};
+    for (let i = 0; i < 12; i++) { const r = await api("GET", target); const k = r.servedBy || `HTTP ${r.status}`; counts[k] = (counts[k] || 0) + 1; }
+    const keys = Object.keys(counts).sort();
+    $("#lbBox").innerHTML = `<div class="grid" style="gap:10px">${keys.map(k => `<div><div class="row spread"><b class="mono">${esc(k)}</b><span class="muted">${counts[k]} of 12</span></div>
+      <div class="bar"><i style="width:${counts[k] / 12 * 100}%"></i></div></div>`).join("")}</div>
+      <p class="small muted mt">${keys.length > 1 ? `✔ ${keys.length} instances served the requests — round-robin load balancing through Eureka.` : "Only one instance is registered. Start another with the command above, wait ~10 s, and run again."}</p>`;
+  };
   await load();
   S.timers.push(setInterval(() => { if ($("#autoRef")?.checked) load(); }, 4000));
 }
@@ -430,13 +481,16 @@ function auth() {
       </form>
     </div>
     <div class="card mt"><div class="row spread"><h2>Saved sessions</h2><span class="muted small">Switch identity instantly during the demo</span></div>
-      ${sess.length ? `<table><thead><tr><th>User</th><th>Role</th><th>User id</th><th>Token</th><th></th></tr></thead><tbody>
+      ${sess.length ? `<table><thead><tr><th>User</th><th>Role</th><th>User id</th><th>Access token expires in</th><th>Refresh token</th><th></th></tr></thead><tbody>
         ${sess.map(s => `<tr><td><b>${esc(s.username)}</b><div class="small muted">${esc(s.email || "")}</div></td><td>${statusPill(s.role)}</td><td>${esc(s.userId)}</td>
-          <td class="mono muted">${esc(s.token.slice(0, 22))}…</td>
+          <td class="mono" data-exp="${esc(s.username)}">${expiresIn(s.token)}</td><td class="mono muted">${s.refreshToken ? expiresIn(s.refreshToken) : "none (old session)"}</td>
           <td><button class="btn sm" onclick="useSession(S.sessions['${esc(s.username)}'])">${S.session?.username === s.username ? "Active" : "Use"}</button>
-          <button class="btn sm" onclick="decodeJwt('${esc(s.username)}')">Decode JWT</button></td></tr>`).join("")}</tbody></table>`
+          <button class="btn sm" onclick="decodeJwt('${esc(s.username)}')">Decode JWT</button>
+          ${S.session?.username === s.username && s.refreshToken ? `<button class="btn sm" onclick="refreshSession(false).then(() => auth())">Refresh now</button>` : ""}</td></tr>`).join("")}</tbody></table>
+        <p class="small muted mt">Access tokens live 15 minutes, refresh tokens 7 days. When a call returns <code>401 TOKEN_EXPIRED</code> this console calls <code>POST /auth/refresh</code> and retries automatically. For a live demo start auth-service with <code>JWT_EXPIRATION=60000</code> (1-minute tokens).</p>`
         : `<div class="empty">No sessions yet. Sign in, or use <b>One-click demo setup</b>.</div>`}
     </div>`;
+  S.timers.push(setInterval(() => document.querySelectorAll("[data-exp]").forEach(td => { const s = S.sessions[td.dataset.exp]; if (s) td.textContent = expiresIn(s.token); }), 1000));
   $("#loginForm").onsubmit = async e => { e.preventDefault(); const r = await login($("#lEmail").value, $("#lPass").value); notify(r, `Signed in as ${r.data?.username} (${r.data?.role})`); };
   $("#badPw").onclick = async () => notify(await api("POST", "/auth/login", { email: $("#lEmail").value, password: "WrongPassword1" }, { token: null }));
   $("#regForm").onsubmit = async e => {
@@ -450,7 +504,7 @@ function decodeJwt(name) {
   const dec = p => JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/")));
   const payload = dec(t[1]);
   ["iat", "exp"].forEach(k => payload[k] && (payload[k] = `${payload[k]}  (${new Date(payload[k] * 1000).toLocaleString()})`));
-  openDialog(`<h2>JWT of ${esc(name)}</h2><p class="small muted">Header and payload are only Base64 — anyone can read them. Security comes from the <b>signature</b>: change one character and every service rejects the token with 401.</p>
+  openDialog(`<h2>JWT of ${esc(name)} <span class="pill s-acc">typ: ${esc(payload.typ || "?")}</span></h2><p class="small muted">Header and payload are only Base64 — anyone can read them. Security comes from the <b>signature</b>: change one character and every service rejects the token with 401.</p>
     <div class="small muted">Header</div><pre>${esc(JSON.stringify(dec(t[0]), null, 2))}</pre>
     <div class="small muted mt">Payload (claims)</div><pre>${esc(JSON.stringify(payload, null, 2))}</pre>
     <div class="small muted mt">Signature (HMAC-SHA)</div><pre class="break">${esc(t[2])}</pre>
@@ -746,6 +800,24 @@ function buildChecks() {
     }),
     check("R1", "Gateway routes by service id (lb://) and returns X-Correlation-Id", 200, () => api("GET", "/elections?size=1", undefined, as("admin")), r => r.corr ? true : "missing X-Correlation-Id"),
     check("R1", "Cross-service call: Voting → Election via Feign (candidate check)", 422, () => api("POST", "/votes", { electionId: C.eid, candidateId: 999999 }, as("va"))),
+    // ---------- Review 2: JWT lifecycle, gateway, load balancing ----------
+    check("RV2", "Login returns an ACCESS + REFRESH token pair (typ claims)", 200, () => api("POST", "/auth/login", ADMIN, { token: null }),
+      r => jwtPayload(r.data?.token).typ === "access" && jwtPayload(r.data?.refreshToken).typ === "refresh" ? (C.admin = r.data, true) : "typ claims missing"),
+    check("RV2", "POST /auth/refresh rotates the pair (new access + refresh token)", 200, () => api("POST", "/auth/refresh", { refreshToken: C.admin.refreshToken }, { token: null }),
+      r => r.data?.token && r.data.token !== C.admin.token && r.data.refreshToken !== C.admin.refreshToken ? (C.admin = r.data, true) : "tokens not rotated"),
+    check("RV2", "Refresh token used as an access token → 401 TOKEN_INVALID", 401, () => api("GET", "/elections", undefined, { token: C.admin.refreshToken }), r => r.code === "TOKEN_INVALID" ? true : `code ${r.code}`),
+    check("RV2", "Access token used at /auth/refresh → 401", 401, () => api("POST", "/auth/refresh", { refreshToken: C.admin.token }, { token: null })),
+    check("RV2", "Missing token → 401 TOKEN_MISSING + WWW-Authenticate header", 401, () => api("GET", "/elections", undefined, { token: null }),
+      r => r.code === "TOKEN_MISSING" && /Bearer/.test(r.www || "") ? true : `code ${r.code}, WWW-Authenticate ${r.www}`),
+    check("RV2", "Tampered token → 401 TOKEN_INVALID (signature check)", 401, () => api("GET", "/elections", undefined, { token: C.admin.token.slice(0, -4) + "AAAA" }),
+      r => r.code === "TOKEN_INVALID" ? true : `code ${r.code}`),
+    check("RV2", "Responses identify the serving instance (X-Served-By)", 200, () => api("GET", "/elections?size=1", undefined, as("admin")),
+      r => /ELECTION-SERVICE:\d+/.test(r.servedBy || "") ? true : `X-Served-By: ${r.servedBy}`),
+    check("RV2", "Load balancing across registered instances (8 requests)", 200, async () => {
+        const seen = new Set(); let last;
+        for (let i = 0; i < 8; i++) { last = await api("GET", "/elections?size=1", undefined, as("admin")); if (last.servedBy) seen.add(last.servedBy); }
+        C.lb = [...seen]; return last; },
+      () => ({ info: C.lb.length > 1 ? `${C.lb.length} instances: ${C.lb.join(", ")}` : `1 instance (${C.lb.join("")}) — start a 2nd: ./service.sh start election-service 8092` })),
     // ---------- R2 ----------
     check("R2", "POST create → 201 Created + Location header + envelope", 201, () => api("POST", "/elections", { title: `Upcoming Check ${C.ts}`, startDate: iso(3 * 864e5), endDate: iso(4 * 864e5) }, as("admin")),
       r => { C.fid = r.data?.electionId; return r.location && r.body?.success === true ? true : "missing Location/envelope"; }),
@@ -804,13 +876,13 @@ function summaryHtml() {
 }
 function tableHtml() {
   if (!T.rows.length) return "";
-  const groups = { SETUP: "Setup", R1: "R1 · Service discovery & resilience", R2: "R2 · REST API, status codes, validation", R3: "R3 · Security & role-based access", R4: "R4 · Database, transactions, audit ledger" };
+  const groups = { SETUP: "Setup", RV2: "Review 2 · JWT lifecycle, gateway & load balancing", R1: "R1 · Service discovery & resilience", R2: "R2 · REST API, status codes, validation", R3: "R3 · Security & role-based access", R4: "R4 · Database, transactions, audit ledger" };
   return Object.entries(groups).map(([k, title]) => {
     const rows = T.rows.filter(r => r.rubric === k);
     return `<div class="card mb"><h2>${title}</h2><table><thead><tr><th></th><th>Check</th><th>Expected</th><th>Actual</th><th>Time</th></tr></thead><tbody>
       ${rows.map(r => `<tr class="check-row" style="cursor:pointer" onclick="showCheck(${T.rows.indexOf(r)})">
         <td>${r.state === "pass" ? `<span class="pill s-ok">✔</span>` : r.state === "fail" ? `<span class="pill s-bad">✖</span>` : `<span class="pill s-muted">…</span>`}</td>
-        <td>${esc(r.name)}${r.note ? `<div class="small" style="color:var(--bad)">${esc(r.note)}</div>` : ""}</td>
+        <td>${esc(r.name)}${r.note ? `<div class="small" style="color:var(--bad)">${esc(r.note)}</div>` : ""}${r.info ? `<div class="small muted">${esc(r.info)}</div>` : ""}</td>
         <td>${codePill(r.expect)}</td><td>${r.res ? codePill(r.res.status) : ""}</td><td class="muted small">${r.res ? r.res.ms + " ms" : ""}</td></tr>`).join("")}</tbody></table></div>`;
   }).join("");
 }
@@ -833,7 +905,7 @@ async function runChecks() {
       const res = await row.run();
       row.res = res;
       let ok = res.status === row.expect, note = "";
-      if (ok && row.extra) { const x = row.extra(res); if (x !== true) { ok = false; note = String(x); } }
+      if (ok && row.extra) { const x = row.extra(res); if (x && x.info) row.info = x.info; else if (x !== true) { ok = false; note = String(x); } }
       if (!ok && !note) note = res.message || "";
       row.state = ok ? "pass" : "fail"; row.note = ok ? "" : note;
       if (!ok && row.rubric === "SETUP") { refresh(); toast("Setup failed — are all services running?\n" + note, "bad"); break; }

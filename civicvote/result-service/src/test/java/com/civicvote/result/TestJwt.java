@@ -15,14 +15,20 @@ public final class TestJwt {
     private TestJwt() {}
 
     public static String token(long userId, String role) {
+        return token(userId, role, "access", 60_000);
+    }
+
+    /** Signed token with an explicit type ("access"/"refresh") and lifetime (negative = already expired). */
+    public static String token(long userId, String role, String type, long ttlMs) {
         return Jwts.builder()
                 .issuer(ISSUER)
                 .subject("user" + userId + "@civicvote.edu")
                 .claim("userId", userId)
                 .claim("username", "user" + userId)
                 .claim("role", role)
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .claim("typ", type)
+                .issuedAt(new Date(System.currentTimeMillis() - Math.max(0, -ttlMs) - 1_000))
+                .expiration(new Date(System.currentTimeMillis() + ttlMs))
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
                 .compact();
     }

@@ -16,6 +16,7 @@ import java.util.Map;
  *   "message":   human readable summary,
  *   "data":      payload (success only),
  *   "errors":    field -> reason map (validation failures only),
+ *   "code":      machine-readable error code, e.g. TOKEN_EXPIRED (auth errors only),
  *   "path":      request URI (errors only),
  *   "timestamp": ISO-8601 instant
  * }
@@ -32,6 +33,7 @@ public class ApiResponse<T> {
     private String message;
     private T data;
     private Map<String, String> errors;
+    private String code;
     private String path;
     private Instant timestamp;
 
@@ -54,6 +56,12 @@ public class ApiResponse<T> {
 
     public static <T> ApiResponse<T> created(String message, T data) {
         return success(HttpStatus.CREATED, message, data);
+    }
+
+    public static ApiResponse<Void> authError(HttpStatus status, String code, String message, String path) {
+        ApiResponse<Void> response = error(status, message, path, null);
+        response.code = code;
+        return response;
     }
 
     public static ApiResponse<Void> error(HttpStatus status, String message, String path, Map<String, String> errors) {
@@ -80,6 +88,9 @@ public class ApiResponse<T> {
 
     public Map<String, String> getErrors() { return errors; }
     public void setErrors(Map<String, String> errors) { this.errors = errors; }
+
+    public String getCode() { return code; }
+    public void setCode(String code) { this.code = code; }
 
     public String getPath() { return path; }
     public void setPath(String path) { this.path = path; }

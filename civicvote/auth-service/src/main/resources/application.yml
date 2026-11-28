@@ -1,5 +1,5 @@
 server:
-  port: 8081
+  port: ${SERVER_PORT:8081}        # override to run extra instances (load balancing)
 
 spring:
   application:
@@ -54,7 +54,8 @@ management:
 # ---------------- Security ----------------
 jwt:
   secret: ${JWT_SECRET:civicvote-super-secret-key-that-is-at-least-256-bits-long-for-hs256}
-  expiration: ${JWT_EXPIRATION:86400000}
+  expiration: ${JWT_EXPIRATION:900000}                  # access token: 15 minutes
+  refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000}  # refresh token: 7 days
   issuer: civicvote-auth-service
 
 # Public self-registration always creates VOTER accounts. The first ADMIN is

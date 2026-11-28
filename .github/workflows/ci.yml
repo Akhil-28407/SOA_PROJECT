@@ -30,13 +30,16 @@ jobs:
           cache: maven
           cache-dependency-path: civicvote/${{ matrix.service }}/pom.xml
 
-      - name: Build & run unit tests
+      - name: Build + unit tests + integration & contract tests (embedded PostgreSQL) + coverage
         run: mvn -B verify
 
-      - name: Upload test reports
+      - name: Upload test & coverage reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: surefire-${{ matrix.service }}
-          path: civicvote/${{ matrix.service }}/target/surefire-reports
+          name: reports-${{ matrix.service }}
+          path: |
+            civicvote/${{ matrix.service }}/target/surefire-reports
+            civicvote/${{ matrix.service }}/target/failsafe-reports
+            civicvote/${{ matrix.service }}/target/site/jacoco
           if-no-files-found: ignore

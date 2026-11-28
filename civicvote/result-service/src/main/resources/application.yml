@@ -1,5 +1,5 @@
 server:
-  port: 8084
+  port: ${SERVER_PORT:8084}        # override to run extra instances (load balancing)
 
 spring:
   application:
@@ -64,6 +64,9 @@ spring.cloud:
   circuitbreaker:
     resilience4j:
       disable-thread-pool: true     # run Feign calls on the request thread (keeps request context)
+  loadbalancer:
+    cache:
+      ttl: 5s                       # Feign sees new / removed instances within seconds
 
 resilience4j:
   circuitbreaker:

@@ -3,6 +3,7 @@ package com.civicvote.auth.controller;
 import com.civicvote.auth.dto.ApiResponse;
 import com.civicvote.auth.dto.AuthResponse;
 import com.civicvote.auth.dto.LoginRequest;
+import com.civicvote.auth.dto.RefreshRequest;
 import com.civicvote.auth.dto.RegisterRequest;
 import com.civicvote.auth.dto.UserResponse;
 import com.civicvote.auth.exception.InvalidCredentialsException;
@@ -20,6 +21,7 @@ import java.util.Map;
  * Authentication endpoints.
  *  POST /auth/register   201 Created  (+ Location header)   public
  *  POST /auth/login      200 OK                             public
+ *  POST /auth/refresh    200 OK / 401                       public (needs a valid REFRESH token)
  *  GET  /auth/validate   200 OK / 401                       public (token introspection)
  *  GET  /auth/me         200 OK                             any authenticated user
  */
@@ -45,6 +47,11 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Login successful", authService.login(request)));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<ApiResponse<AuthResponse>> refresh(@Valid @RequestBody RefreshRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok("Token refreshed", authService.refresh(request)));
     }
 
     @GetMapping("/validate")

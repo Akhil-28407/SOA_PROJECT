@@ -1,6 +1,7 @@
 package com.civicvote.voting.exception;
 
 import com.civicvote.voting.dto.ApiResponse;
+import com.civicvote.voting.security.RestSecurityHandlers;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -8,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.mapping.PropertyReferenceException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -171,12 +173,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || auth instanceof AnonymousAuthenticationToken || !auth.isAuthenticated()) {
-            return build(HttpStatus.UNAUTHORIZED,
-                    "Authentication required: provide a valid 'Authorization: Bearer <JWT>' header", request, null);
+            RestSecurityHandlers.AuthFailure failure = RestSecurityHandlers.describe(request);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .header(HttpHeaders.WWW_AUTHENTICATE, failure.wwwAuthenticate())
+                    .body(ApiResponse.authError(HttpStatus.UNAUTHORIZED, failure.code(), failure.message(),
+                            request.getRequestURI()));
         }
-        return build(HttpStatus.FORBIDDEN,
-                "Access denied: role " + auth.getAuthorities() + " is not permitted to perform this operation",
-                request, null);
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(ApiResponse.authError(HttpStatus.FORBIDDEN, "ACCESS_DENIED",
+                        "Access denied: role " + auth.getAuthorities() + " is not permitted to perform this operation",
+                        request.getRequestURI()));
     }
 
     @ExceptionHandler(AuthenticationException.class)

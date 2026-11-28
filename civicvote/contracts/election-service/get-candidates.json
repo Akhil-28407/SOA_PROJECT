@@ -1,0 +1,26 @@
+{
+  "description": "Candidates of an election — used to validate a ballot and to label results",
+  "provider": "ELECTION-SERVICE",
+  "consumers": ["VOTING-SERVICE", "RESULT-SERVICE"],
+  "request": { "method": "GET", "path": "/elections/{electionId}/candidates" },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "status": 200,
+      "message": "Candidates retrieved",
+      "data": [
+        { "candidateId": 10, "electionId": 1, "candidateName": "Alice", "description": "Tech Party", "createdAt": "2026-01-01T08:00:00" },
+        { "candidateId": 11, "electionId": 1, "candidateName": "Bob", "description": "Green Party", "createdAt": "2026-01-01T08:00:00" }
+      ],
+      "timestamp": "2026-01-01T09:00:00Z"
+    }
+  },
+  "requiredFields": {
+    "/success": "boolean",
+    "/data": "array",
+    "/data/0/candidateId": "number",
+    "/data/0/electionId": "number",
+    "/data/0/candidateName": "string"
+  }
+}

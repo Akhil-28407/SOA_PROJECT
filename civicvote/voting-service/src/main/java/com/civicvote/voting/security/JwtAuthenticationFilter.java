@@ -18,12 +18,15 @@ import java.util.List;
  * Validates the Bearer JWT on every request (defence in depth: the gateway validates it too, but
  * each service re-verifies the signature so it stays secure even if called directly on its port).
  *
- * A valid token becomes an {@link AuthenticatedUser} principal with authority ROLE_&lt;role&gt;,
- * which drives URL rules in SecurityConfig and @PreAuthorize method rules.
- * An absent/invalid token leaves the request anonymous -> protected endpoints answer 401.
+ * VALID   -> AuthenticatedUser principal with authority ROLE_&lt;role&gt;
+ * EXPIRED -> request stays anonymous; the verification is stored so the 401 says "TOKEN_EXPIRED"
+ * INVALID -> request stays anonymous; the 401 says "TOKEN_INVALID"
  */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    /** Request attribute holding the failed {@link JwtUtil.Verification} (read by RestSecurityHandlers). */
+    public static final String VERIFICATION_ATTRIBUTE = "civicvote.jwt.verification";
 
     private final JwtUtil jwtUtil;
 
@@ -39,12 +42,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         if (authHeader != null && authHeader.startsWith("Bearer ")
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
-            jwtUtil.authenticate(authHeader.substring(7)).ifPresent(user -> {
+            JwtUtil.Verification verification = jwtUtil.verify(authHeader.substring(7));
+            if (verification.status() == JwtUtil.TokenStatus.VALID) {
+                AuthenticatedUser user = verification.user();
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         user, null, List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().toUpperCase())));
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
-            });
+            } else {
+                request.setAttribute(VERIFICATION_ATTRIBUTE, verification);
+            }
         }
 
         filterChain.doFilter(request, response);

@@ -1,0 +1,30 @@
+{
+  "description": "Status of an election — used to decide whether votes are accepted and whether voters may see results",
+  "provider": "ELECTION-SERVICE",
+  "consumers": ["VOTING-SERVICE", "RESULT-SERVICE"],
+  "request": { "method": "GET", "path": "/elections/{electionId}/status" },
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "status": 200,
+      "message": "Election status",
+      "data": {
+        "electionId": 1,
+        "title": "Contract Election",
+        "status": "ACTIVE",
+        "startDate": "2026-01-01T09:00:00",
+        "endDate": "2026-01-02T09:00:00"
+      },
+      "timestamp": "2026-01-01T09:00:00Z"
+    }
+  },
+  "requiredFields": {
+    "/success": "boolean",
+    "/data/electionId": "number",
+    "/data/status": "string"
+  },
+  "allowedValues": {
+    "/data/status": ["UPCOMING", "ACTIVE", "CLOSED"]
+  }
+}

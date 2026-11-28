@@ -28,7 +28,7 @@ class JwtUtilTest {
 
     private String createTestToken(Long userId, String username, String role, long expirationDeltaMs) {
         return Jwts.builder()
-                .claims(Map.of("userId", userId, "username", username, "role", role))
+                .claims(Map.of("userId", userId, "username", username, "role", role, "typ", "access"))
                 .subject(username + "@civicvote.edu")
                 .issuer("civicvote-auth-service")
                 .issuedAt(new Date())

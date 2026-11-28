@@ -229,6 +229,30 @@ if [ "${DEMO_TAMPER:-0}" = "1" ] && command -v psql >/dev/null; then
 fi
 
 # ==============================================================================
+print_header "REVIEW 2 — JWT lifecycle, gateway resilience, load balancing"
+# ==============================================================================
+call POST /auth/login "" "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}"
+REFRESH=$(echo "$BODY" | jget data.refreshToken); ACCESS=$(echo "$BODY" | jget data.token)
+check "Login returns access + refresh tokens (refresh lifetime $(echo "$BODY" | jget data.refreshExpiresInMs) ms)" 200
+
+call POST /auth/refresh "" "{\"refreshToken\":\"$REFRESH\"}"
+check "POST /auth/refresh rotates the token pair" 200
+
+call GET /elections "$REFRESH"
+check "Refresh token used as access token -> 401 code=$(echo "$BODY" | jget code)" 401
+
+call GET /elections ""
+check "No token -> 401 code=$(echo "$BODY" | jget code)" 401
+
+SEEN=""
+for i in 1 2 3 4 5 6; do
+  S=$(curl -s -o /dev/null -D - -H "Authorization: Bearer $ACCESS" "$GATEWAY_URL/elections?size=1" | grep -i '^X-Served-By' | tr -d '\r' | cut -d' ' -f2)
+  SEEN="$SEEN $S"
+done
+echo -e "  [${CYAN}INFO${NC}] Load balancing — X-Served-By over 6 requests:${SEEN}"
+echo -e "         (start a 2nd instance with ${YELLOW}./service.sh start election-service 8092${NC} to see round-robin)"
+
+# ==============================================================================
 print_header "SUMMARY"
 # ==============================================================================
 echo -e "  Checks passed : ${GREEN}${BOLD}${pass_count}${NC}"

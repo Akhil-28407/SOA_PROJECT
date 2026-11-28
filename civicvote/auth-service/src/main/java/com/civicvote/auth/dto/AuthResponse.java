@@ -1,11 +1,13 @@
 package com.civicvote.auth.dto;
 
-/** Returned by /auth/register and /auth/login. */
+/** Returned by /auth/register, /auth/login and /auth/refresh: an access token + a refresh token. */
 public class AuthResponse {
 
     private String token;
     private String tokenType = "Bearer";
     private long expiresInMs;
+    private String refreshToken;
+    private long refreshExpiresInMs;
     private Long userId;
     private String username;
     private String email;
@@ -28,6 +30,12 @@ public class AuthResponse {
 
     public String getToken() { return token; }
     public void setToken(String token) { this.token = token; }
+
+    public String getRefreshToken() { return refreshToken; }
+    public void setRefreshToken(String refreshToken) { this.refreshToken = refreshToken; }
+
+    public long getRefreshExpiresInMs() { return refreshExpiresInMs; }
+    public void setRefreshExpiresInMs(long refreshExpiresInMs) { this.refreshExpiresInMs = refreshExpiresInMs; }
 
     public String getTokenType() { return tokenType; }
     public void setTokenType(String tokenType) { this.tokenType = tokenType; }

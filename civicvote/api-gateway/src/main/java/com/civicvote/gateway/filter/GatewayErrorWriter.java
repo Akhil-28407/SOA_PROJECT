@@ -26,6 +26,11 @@ public class GatewayErrorWriter {
     }
 
     public Mono<Void> write(ServerWebExchange exchange, HttpStatus status, String message) {
+        return write(exchange, status, null, message);
+    }
+
+    /** Error with a machine-readable code (e.g. TOKEN_EXPIRED) — same envelope as the services. */
+    public Mono<Void> write(ServerWebExchange exchange, HttpStatus status, String code, String message) {
         ServerHttpResponse response = exchange.getResponse();
         response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
@@ -34,6 +39,9 @@ public class GatewayErrorWriter {
         body.put("success", false);
         body.put("status", status.value());
         body.put("message", message);
+        if (code != null) {
+            body.put("code", code);
+        }
         body.put("path", exchange.getRequest().getURI().getPath());
         body.put("timestamp", Instant.now().toString());
 

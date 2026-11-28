@@ -1,0 +1,30 @@
+{
+  "description": "Anonymous tally increment sent by the Voting Service after a ballot is stored",
+  "provider": "RESULT-SERVICE",
+  "consumers": ["VOTING-SERVICE"],
+  "request": {
+    "method": "POST",
+    "path": "/results/vote",
+    "body": { "electionId": 1, "candidateId": 10 }
+  },
+  "requiredRequestHeaders": ["X-Internal-Api-Key", "Content-Type"],
+  "requiredRequestFields": {
+    "/electionId": "number",
+    "/candidateId": "number"
+  },
+  "forbiddenRequestFields": ["/userId", "/voterId", "/username", "/email"],
+  "response": {
+    "status": 200,
+    "body": {
+      "success": true,
+      "status": 200,
+      "message": "Vote tallied",
+      "data": { "electionId": 1, "candidateId": 10 },
+      "timestamp": "2026-01-01T09:00:00Z"
+    }
+  },
+  "requiredFields": {
+    "/success": "boolean",
+    "/status": "number"
+  }
+}
