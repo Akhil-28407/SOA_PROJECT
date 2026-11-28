@@ -236,10 +236,12 @@ Live demo: `DEMO_TAMPER=1 ./demo.sh` changes a ballot directly in PostgreSQL, sh
 ## 8. How to run
 ```bash
 cd civicvote
+./dev-db.sh start            # private PostgreSQL on port 5433 + the 4 civicvote_* databases
 mvn -B clean verify          # build + 106 tests
-./start-all.sh               # needs PostgreSQL on DB_PORT (default 5433) with the 4 civicvote_* databases
+./start-all.sh               # then open http://localhost:8080 (CivicVote console)
 ./demo.sh                    # Review-1 rubric walkthrough
 DEMO_TAMPER=1 ./demo.sh      # + live tamper detection
-./stop-all.sh
+./stop-all.sh && ./dev-db.sh stop
 ```
+Step-by-step presenter script: [REVIEW-1-DEMO-SCRIPT.md](REVIEW-1-DEMO-SCRIPT.md)
 Default admin: `admin@civicvote.edu` / `AdminPass123!` (override with `BOOTSTRAP_ADMIN_*`). Dashboard: http://localhost:8080 · Eureka: http://localhost:8761

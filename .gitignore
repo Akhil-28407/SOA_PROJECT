@@ -16,3 +16,6 @@ pids/
 .env
 .env.*
 !.env.example
+
+# Local demo database created by civicvote/dev-db.sh
+.pgdata/

@@ -1,1449 +1,866 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CivicVote — Digital Election & Auditing Dashboard</title>
-  <style>
-    :root {
-      --primary: #2563eb;
-      --primary-hover: #1d4ed8;
-      --success: #16a34a;
-      --warning: #d97706;
-      --danger: #dc2626;
-      --bg: #0f172a;
-      --card-bg: #1e293b;
-      --card-border: #334155;
-      --text: #f8fafc;
-      --text-muted: #94a3b8;
-      --input-bg: #0f172a;
-      --input-border: #475569;
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    }
-
-    body {
-      background-color: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-      padding: 24px;
-      max-width: 1280px;
-      margin: 0 auto;
-    }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-bottom: 20px;
-      border-bottom: 1px solid var(--card-border);
-      margin-bottom: 24px;
-      flex-wrap: wrap;
-      gap: 16px;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .brand-icon {
-      font-size: 2rem;
-      background: #1e293b;
-      border: 1px solid var(--card-border);
-      padding: 8px 12px;
-      border-radius: 12px;
-    }
-
-    .brand h1 {
-      font-size: 1.5rem;
-      font-weight: 700;
-      color: #fff;
-    }
-
-    .brand p {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-    }
-
-    .config-bar {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      background: var(--card-bg);
-      padding: 8px 16px;
-      border-radius: 8px;
-      border: 1px solid var(--card-border);
-      font-size: 0.85rem;
-    }
-
-    .config-bar input {
-      background: var(--input-bg);
-      border: 1px solid var(--input-border);
-      color: var(--text);
-      padding: 4px 8px;
-      border-radius: 4px;
-      width: 220px;
-      font-size: 0.85rem;
-    }
-
-    .nav-tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 24px;
-      border-bottom: 1px solid var(--card-border);
-      padding-bottom: 12px;
-      overflow-x: auto;
-    }
-
-    .tab-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-muted);
-      padding: 8px 16px;
-      font-size: 0.95rem;
-      font-weight: 500;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.2s;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .tab-btn:hover {
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text);
-    }
-
-    .tab-btn.active {
-      background: var(--primary);
-      color: #fff;
-    }
-
-    .tab-content {
-      display: none;
-    }
-
-    .tab-content.active {
-      display: block;
-    }
-
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-      gap: 20px;
-    }
-
-    .card {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
-      padding: 20px;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
-      margin-bottom: 20px;
-    }
-
-    .card-title {
-      font-size: 1.15rem;
-      font-weight: 600;
-      margin-bottom: 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-      padding-bottom: 10px;
-    }
-
-    .form-group {
-      margin-bottom: 14px;
-    }
-
-    label {
-      display: block;
-      font-size: 0.85rem;
-      font-weight: 500;
-      margin-bottom: 6px;
-      color: var(--text-muted);
-    }
-
-    input, select, textarea {
-      width: 100%;
-      background: var(--input-bg);
-      border: 1px solid var(--input-border);
-      border-radius: 6px;
-      padding: 9px 12px;
-      color: var(--text);
-      font-size: 0.9rem;
-      outline: none;
-      transition: border-color 0.2s;
-    }
-
-    input:focus, select:focus, textarea:focus {
-      border-color: var(--primary);
-    }
-
-    textarea {
-      resize: vertical;
-      min-height: 70px;
-    }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      background: var(--primary);
-      color: #fff;
-      border: none;
-      border-radius: 6px;
-      padding: 9px 16px;
-      font-size: 0.9rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .btn:hover {
-      background: var(--primary-hover);
-    }
-
-    .btn-sm {
-      padding: 5px 10px;
-      font-size: 0.8rem;
-    }
-
-    .btn-success { background: var(--success); }
-    .btn-success:hover { background: #15803d; }
-    .btn-danger { background: var(--danger); }
-    .btn-danger:hover { background: #b91c1c; }
-    .btn-warning { background: var(--warning); color: #000; }
-    .btn-warning:hover { background: #b45309; }
-    .btn-secondary { background: #475569; }
-    .btn-secondary:hover { background: #334155; }
-
-    .badge {
-      display: inline-block;
-      padding: 3px 8px;
-      border-radius: 9999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      text-transform: uppercase;
-    }
-
-    .badge-admin { background: #7c3aed; color: #fff; }
-    .badge-voter { background: #0284c7; color: #fff; }
-    .badge-active { background: #16a34a; color: #fff; }
-    .badge-upcoming { background: #0284c7; color: #fff; }
-    .badge-closed { background: #64748b; color: #fff; }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 10px;
-      font-size: 0.9rem;
-    }
-
-    th, td {
-      padding: 12px 14px;
-      text-align: left;
-      border-bottom: 1px solid var(--card-border);
-    }
-
-    th {
-      background: rgba(0, 0, 0, 0.2);
-      color: var(--text-muted);
-      font-size: 0.8rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-
-    tr:hover td {
-      background: rgba(255, 255, 255, 0.02);
-    }
-
-    .actions-cell {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .user-banner {
-      background: #1e293b;
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      padding: 12px 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 20px;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-
-    .user-info {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .token-preview {
-      font-family: monospace;
-      font-size: 0.75rem;
-      background: var(--input-bg);
-      padding: 4px 8px;
-      border-radius: 4px;
-      max-width: 250px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--text-muted);
-    }
-
-    /* Modal / Dialog */
-    dialog {
-      background: var(--card-bg);
-      border: 1px solid var(--card-border);
-      border-radius: 12px;
-      color: var(--text);
-      padding: 24px;
-      margin: auto;
-      max-width: 500px;
-      width: 90%;
-      box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
-    }
-
-    dialog::backdrop {
-      background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(2px);
-    }
-
-    .dialog-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-      border-bottom: 1px solid var(--card-border);
-      padding-bottom: 10px;
-    }
-
-    .dialog-footer {
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-      margin-top: 18px;
-    }
-
-    /* Progress bar */
-    .progress-bar-container {
-      background: #0f172a;
-      border-radius: 6px;
-      height: 12px;
-      width: 100%;
-      overflow: hidden;
-      margin-top: 4px;
-    }
-
-    .progress-bar {
-      background: var(--primary);
-      height: 100%;
-      transition: width 0.4s ease;
-    }
-
-    /* Winner Banner */
-    .winner-card {
-      background: linear-gradient(135deg, #1e3a8a 0%, #1e293b 100%);
-      border: 1px solid #3b82f6;
-      border-radius: 12px;
-      padding: 20px;
-      text-align: center;
-      margin-bottom: 20px;
-    }
-
-    .winner-trophy {
-      font-size: 2.5rem;
-      margin-bottom: 6px;
-    }
-
-    /* Console / Log Box */
-    .console-box {
-      background: #090d16;
-      border: 1px solid var(--card-border);
-      border-radius: 8px;
-      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, Courier, monospace;
-      font-size: 0.8rem;
-      color: #38bdf8;
-      height: 180px;
-      overflow-y: auto;
-      padding: 12px;
-      margin-top: 24px;
-    }
-
-    .log-entry {
-      margin-bottom: 4px;
-      line-height: 1.4;
-    }
-
-    .log-time { color: var(--text-muted); }
-    .log-200, .log-201 { color: #4ade80; }
-    .log-400, .log-409 { color: #fbbf24; }
-    .log-401, .log-403, .log-500 { color: #f87171; }
-
-    .status-indicator {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--success);
-      margin-right: 6px;
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CivicVote Console</title>
+<style>
+:root{
+  --bg:#f5f6f8;--panel:#fff;--panel2:#f0f2f5;--text:#15171c;--muted:#5d6472;--border:#e1e4e9;
+  --accent:#4f46e5;--accent-weak:#eceeff;--ok:#157f3b;--ok-weak:#e5f5ea;--warn:#a85a07;--warn-weak:#fcf1e1;
+  --bad:#b42318;--bad-weak:#fdecea;--info:#0b6aa2;--info-weak:#e5f2fa;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--radius:10px;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.07);
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1014;--panel:#161920;--panel2:#1d2129;--text:#e6e8ec;--muted:#98a0ae;--border:#292e38;
+  --accent:#8b93ff;--accent-weak:#23264a;--ok:#4ade80;--ok-weak:#123020;--warn:#fbbf24;--warn-weak:#33270e;
+  --bad:#f87171;--bad-weak:#3a1717;--info:#38bdf8;--info-weak:#0e2a3a;--shadow:none;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--border);padding:16px 12px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;padding:2px 8px 14px}
+.logo{width:34px;height:34px;border-radius:9px;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:800}
+.brand b{display:block;font-size:15px}.brand small{color:var(--muted)}
+.nav-group{margin:16px 10px 6px;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.nav a{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;color:var(--text);text-decoration:none;cursor:pointer}
+.nav a:hover{background:var(--panel2)}
+.nav a.active{background:var(--accent-weak);color:var(--accent);font-weight:600}
+.tag{font-size:10px;padding:1px 7px;border-radius:999px;background:var(--panel2);color:var(--muted);font-weight:600}
+main{display:flex;flex-direction:column;min-width:0}
+.topbar{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 24px;border-bottom:1px solid var(--border);background:var(--panel);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.content{padding:24px;max-width:1240px;width:100%;flex:1}
+h1{font-size:22px;margin:0 0 4px;letter-spacing:-.01em}h2{font-size:15px;margin:0 0 12px}h3{font-size:14px;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 20px;max-width:780px}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:1000px){.app{grid-template-columns:1fr}aside{position:static;height:auto}.g2,.g3,.g5{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);min-width:0}
+.card.tight{padding:12px}
+label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px;font-weight:600}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--text);font:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-weak);border-color:var(--accent)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--panel);color:var(--text);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--panel2)}.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--bad);border-color:var(--bad-weak)}.btn.danger:hover{background:var(--bad-weak)}
+.btn.sm{padding:4px 9px;font-size:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}
+.mt{margin-top:14px}.mb{margin-bottom:14px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+th{font-size:12px;color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:none}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.s-ok{background:var(--ok-weak);color:var(--ok)}.s-warn{background:var(--warn-weak);color:var(--warn)}
+.s-bad{background:var(--bad-weak);color:var(--bad)}.s-info{background:var(--info-weak);color:var(--info)}
+.s-muted{background:var(--panel2);color:var(--muted)}.s-acc{background:var(--accent-weak);color:var(--accent)}
+.mono{font-family:var(--mono);font-size:12px}.muted{color:var(--muted)}.small{font-size:12px}
+.break{word-break:break-all}
+pre{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:10px;overflow:auto;max-height:340px;font-family:var(--mono);font-size:12px;margin:8px 0 0;white-space:pre-wrap;word-break:break-word}
+.bar{height:10px;background:var(--panel2);border-radius:999px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .4s}
+.stat{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.empty{color:var(--muted);text-align:center;padding:28px}
+.callout{border-left:3px solid var(--accent);background:var(--accent-weak);padding:10px 12px;border-radius:6px}
+.callout.warn{border-color:var(--warn);background:var(--warn-weak)}.callout.ok{border-color:var(--ok);background:var(--ok-weak)}.callout.bad{border-color:var(--bad);background:var(--bad-weak)}
+ul.tight{margin:6px 0 0;padding-left:18px}ul.tight li{margin:2px 0}
+code{font-family:var(--mono);font-size:12px;background:var(--panel2);padding:1px 5px;border-radius:4px}
+.cmd{display:flex;gap:6px;align-items:center}.cmd code{flex:1;padding:6px 8px;overflow:auto;white-space:nowrap}
+dialog{border:1px solid var(--border);border-radius:12px;background:var(--panel);color:var(--text);padding:20px;width:min(600px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+/* console */
+.console{border-top:1px solid var(--border);background:var(--panel);position:sticky;bottom:0;z-index:4}
+.console-head{display:flex;justify-content:space-between;align-items:center;padding:6px 16px;cursor:pointer;user-select:none}
+.console-body{max-height:34vh;overflow:auto;border-top:1px solid var(--border)}
+.console.closed .console-body{display:none}
+details.log{border-bottom:1px solid var(--border)}
+details.log summary{display:grid;grid-template-columns:64px 52px minmax(0,1fr) 70px 110px;gap:10px;align-items:center;padding:5px 16px;cursor:pointer;list-style:none;font-family:var(--mono);font-size:12px}
+details.log summary::-webkit-details-marker{display:none}
+details.log .body{padding:0 16px 10px}
+/* arch */
+.arch{display:grid;grid-template-columns:1fr;gap:10px;text-align:center}
+.arch .lane{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.node{border:1px solid var(--border);background:var(--panel2);border-radius:8px;padding:8px 12px;min-width:120px;font-weight:600}
+.node small{display:block;color:var(--muted);font-weight:400}
+.node.acc{border-color:var(--accent);background:var(--accent-weak)}
+.arrow{color:var(--muted);font-size:18px;line-height:1}
+/* toasts */
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:420px}
+.toast{background:var(--panel);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;padding:10px 12px;box-shadow:0 6px 20px rgba(0,0,0,.15);white-space:pre-line}
+.toast.ok{border-left-color:var(--ok)}.toast.bad{border-left-color:var(--bad)}.toast.warn{border-left-color:var(--warn)}
+.cand{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--border);border-radius:8px;padding:10px 12px;cursor:pointer}
+.cand:hover{background:var(--panel2)}.cand input{width:auto;margin-top:3px}
+.check-row td:first-child{width:34px}
+.rubric-card h3{display:flex;gap:8px;align-items:center}
+</style>
 </head>
 <body>
-
-  <!-- Header -->
-  <header>
-    <div class="brand">
-      <div class="brand-icon">🗳️</div>
-      <div>
-        <h1>CivicVote Technologies</h1>
-        <p>Tamper-Resistant Digital Election & Auditing System — Review 2 Dashboard</p>
+<div class="app">
+  <aside>
+    <div class="brand"><div class="logo">CV</div><div><b>CivicVote</b><small>Microservices console</small></div></div>
+    <nav class="nav" id="nav"></nav>
+  </aside>
+  <main>
+    <div class="topbar">
+      <div class="row">
+        <span class="muted small">Signed in as</span>
+        <select id="sessionSelect" style="width:auto;min-width:220px"></select>
+        <span id="rolePill"></span>
+      </div>
+      <div class="row">
+        <button class="btn sm" id="adminQuick">Sign in as admin</button>
+        <button class="btn sm primary" id="demoSetupBtn">One-click demo setup</button>
+        <button class="btn sm" id="logoutBtn">Sign out</button>
       </div>
     </div>
-    <div class="config-bar">
-      <span>API Gateway URL:</span>
-      <input type="text" id="gatewayUrl" value="http://localhost:8080" />
-      <button class="btn btn-sm btn-secondary" onclick="checkGatewayHealth()">Ping</button>
-    </div>
-  </header>
-
-  <!-- User Active Session Banner -->
-  <div class="user-banner" id="userBanner">
-    <div class="user-info">
-      <span class="status-indicator"></span>
-      <span>Logged in as: <strong id="bannerUsername">Anonymous Guest</strong></span>
-      <span class="badge badge-voter" id="bannerRole">GUEST</span>
-      <span class="token-preview" id="bannerToken" title="JWT Token">No active token</span>
-    </div>
-    <div>
-      <button class="btn btn-sm btn-danger" id="logoutBtn" onclick="logout()" style="display: none;">Logout</button>
-    </div>
-  </div>
-
-  <!-- Navigation Tabs -->
-  <nav class="nav-tabs">
-    <button class="tab-btn active" onclick="switchTab('auth')">🔐 1. Authentication</button>
-    <button class="tab-btn" onclick="switchTab('elections')">📋 2. Election CRUD</button>
-    <button class="tab-btn" onclick="switchTab('voting')">🗳️ 3. Voting Booth</button>
-    <button class="tab-btn" onclick="switchTab('results')">🏆 4. Results & Winner</button>
-    <button class="tab-btn" onclick="switchTab('rubrics')">📊 5. Rubrics Proof</button>
-  </nav>
-
-  <!-- ===================================================================== -->
-  <!-- TAB 1: AUTHENTICATION -->
-  <!-- ===================================================================== -->
-  <div id="tab-auth" class="tab-content active">
-    <div class="grid-2">
-      <!-- Register Card -->
-      <div class="card">
-        <div class="card-title">
-          <span>Register New User</span>
-          <span class="badge badge-admin">BCrypt Hashing</span>
-        </div>
-        <form onsubmit="handleRegister(event)">
-          <div class="form-group">
-            <label>Username</label>
-            <input type="text" id="regUsername" placeholder="e.g. alice_voter" required />
-          </div>
-          <div class="form-group">
-            <label>Email Address</label>
-            <input type="email" id="regEmail" placeholder="e.g. alice@civicvote.edu" required />
-          </div>
-          <div class="form-group">
-            <label>Password</label>
-            <input type="password" id="regPassword" placeholder="••••••••" required />
-          </div>
-          <div class="form-group">
-            <label>Role</label>
-            <select id="regRole">
-              <option value="VOTER">VOTER (Vote & Browse)</option>
-            </select>
-            <small style="color: var(--text-muted);">ADMIN accounts cannot self-register. Use the seeded admin (Admin Demo button) — admins can promote users via <code>PATCH /users/{id}/role</code>.</small>
-          </div>
-          <button type="submit" class="btn btn-success" style="width: 100%;">Create Account</button>
-        </form>
+    <div class="content" id="view"></div>
+    <div class="console closed" id="console">
+      <div class="console-head" id="consoleHead">
+        <div class="row"><b>API console</b><span class="muted small" id="consoleCount">0 requests</span><span class="muted small">— every call goes through the API Gateway (:8080)</span></div>
+        <div class="row"><button class="btn sm" id="consoleClear">Clear</button><span class="muted small" id="consoleToggle">▲ show</span></div>
       </div>
+      <div class="console-body" id="consoleBody"></div>
+    </div>
+  </main>
+</div>
+<div id="toasts"></div>
+<dialog id="dlg"></dialog>
 
-      <!-- Login Card -->
-      <div class="card">
-        <div class="card-title">
-          <span>Authenticate & Get JWT</span>
-          <span class="badge badge-voter">HMAC-SHA512</span>
-        </div>
-        <form onsubmit="handleLogin(event)">
-          <div class="form-group">
-            <label>Email Address</label>
-            <input type="email" id="loginEmail" placeholder="e.g. admin@civicvote.edu" required />
-          </div>
-          <div class="form-group">
-            <label>Password</label>
-            <input type="password" id="loginPassword" placeholder="••••••••" required />
-          </div>
-          <button type="submit" class="btn" style="width: 100%;">Sign In</button>
-        </form>
+<script>
+"use strict";
+// ======================================================================
+// Core helpers
+// ======================================================================
+const $ = (s, el = document) => el.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } }
+};
+const ADMIN = { email: "admin@civicvote.edu", password: "AdminPass123!" };
+const SERVICES = ["API-GATEWAY", "AUTH-SERVICE", "ELECTION-SERVICE", "VOTING-SERVICE", "RESULT-SERVICE"];
+const S = { session: store.get("cv.session", null), sessions: store.get("cv.sessions", {}), logs: [], timers: [] };
+const isAdmin = () => S.session?.role === "ADMIN";
+const isVoter = () => S.session?.role === "VOTER";
 
-        <div style="margin-top: 20px; padding: 12px; background: rgba(0,0,0,0.2); border-radius: 6px;">
-          <label style="margin-bottom: 4px;">⚡ Quick Fill Preset Credentials:</label>
-          <div style="display: flex; gap: 8px;">
-            <button class="btn btn-sm btn-secondary" onclick="quickFill('admin@civicvote.edu', 'AdminPass123!')">Admin Demo</button>
-            <button class="btn btn-sm btn-secondary" onclick="quickFill('alice@civicvote.edu', 'VoterPass123!')">Alice Voter</button>
-            <button class="btn btn-sm btn-secondary" onclick="quickFill('bob@civicvote.edu', 'VoterPass123!')">Bob Voter</button>
-          </div>
+function pad(n) { return String(n).padStart(2, "0"); }
+function localISO(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function fmtDate(s) { if (!s) return "—"; const d = new Date(s); return isNaN(d) ? s : d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }); }
+function statusPill(st) {
+  const cls = { ACTIVE: "s-ok", UPCOMING: "s-info", CLOSED: "s-muted", UP: "s-ok", DOWN: "s-bad", UNREACHABLE: "s-bad", OUT_OF_SERVICE: "s-warn" }[st] || "s-muted";
+  return `<span class="pill ${cls}">${esc(st ?? "—")}</span>`;
+}
+function codePill(code) {
+  const cls = code === 0 ? "s-bad" : code < 300 ? "s-ok" : code < 500 ? "s-warn" : "s-bad";
+  return `<span class="pill ${cls}">${code || "ERR"}</span>`;
+}
+
+function toast(msg, kind = "") {
+  const el = document.createElement("div");
+  el.className = `toast ${kind}`;
+  el.textContent = msg;
+  $("#toasts").appendChild(el);
+  setTimeout(() => el.remove(), kind === "bad" ? 7000 : 4500);
+}
+function errorText(r) {
+  let msg = `HTTP ${r.status}: ${r.message || "Request failed"}`;
+  if (r.errors) msg += "\n" + Object.entries(r.errors).map(([k, v]) => `• ${k}: ${v}`).join("\n");
+  return msg;
+}
+function notify(r, okMsg) { if (r.ok) toast(okMsg || r.message || "Done", "ok"); else toast(errorText(r), r.status >= 500 || r.status === 0 ? "bad" : "warn"); return r.ok; }
+
+// ======================================================================
+// API client — every request is logged to the console panel
+// ======================================================================
+async function api(method, path, body, opts = {}) {
+  const headers = {};
+  const token = "token" in opts ? opts.token : S.session?.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let payload;
+  if (body !== undefined) {
+    headers["Content-Type"] = opts.contentType || "application/json";
+    payload = typeof body === "string" ? body : JSON.stringify(body);
+  }
+  Object.assign(headers, opts.headers || {});
+  const t0 = performance.now();
+  let r;
+  try {
+    const res = await fetch(path, { method, headers, body: payload });
+    const text = await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+    r = {
+      ok: res.ok, status: res.status, body: json ?? text, data: json?.data,
+      message: json?.message || (res.status === 204 ? "No Content" : res.statusText),
+      errors: json?.errors, location: res.headers.get("Location"), corr: res.headers.get("X-Correlation-Id"),
+      ms: Math.round(performance.now() - t0)
+    };
+  } catch (e) {
+    r = { ok: false, status: 0, message: `Network error: ${e.message}`, ms: Math.round(performance.now() - t0) };
+  }
+  if (!opts.silent) logCall(method, path, headers, payload, r);
+  return r;
+}
+
+function logCall(method, path, headers, payload, r) {
+  const shownHeaders = { ...headers };
+  if (shownHeaders.Authorization) shownHeaders.Authorization = shownHeaders.Authorization.slice(0, 24) + "…";
+  S.logs.unshift({ method, path, headers: shownHeaders, payload, r, at: new Date() });
+  if (S.logs.length > 200) S.logs.pop();
+  renderConsole();
+}
+
+function renderConsole() {
+  $("#consoleCount").textContent = `${S.logs.length} request${S.logs.length === 1 ? "" : "s"}`;
+  $("#consoleBody").innerHTML = S.logs.length ? S.logs.map(l => `
+    <details class="log"><summary>
+      <span><b>${esc(l.method)}</b></span>${codePill(l.r.status)}
+      <span class="break">${esc(l.path)}</span><span class="muted">${l.r.ms} ms</span>
+      <span class="muted" title="X-Correlation-Id">${esc((l.r.corr || "").slice(0, 8))}</span>
+    </summary><div class="body">
+      <div class="small muted">Request headers</div><pre>${esc(JSON.stringify(l.headers, null, 2))}</pre>
+      ${l.payload ? `<div class="small muted mt">Request body</div><pre>${esc(l.payload)}</pre>` : ""}
+      <div class="small muted mt">Response ${l.r.location ? `(Location: ${esc(l.r.location)})` : ""} ${l.r.corr ? `· X-Correlation-Id: ${esc(l.r.corr)}` : ""}</div>
+      <pre>${esc(typeof l.r.body === "string" ? l.r.body : JSON.stringify(l.r.body, null, 2))}</pre>
+    </div></details>`).join("") : `<div class="empty">No requests yet.</div>`;
+}
+
+// ======================================================================
+// Sessions (switch between admin and voters during the demo)
+// ======================================================================
+function sessionFrom(d) { return { token: d.token, userId: d.userId, username: d.username, email: d.email, role: d.role }; }
+function saveSessions() { store.set("cv.session", S.session); store.set("cv.sessions", S.sessions); }
+function addSession(d) { const s = sessionFrom(d); S.sessions[s.username] = s; saveSessions(); return s; }
+function useSession(s) { S.session = s; if (s) S.sessions[s.username] = s; saveSessions(); renderTopbar(); render(); }
+
+async function login(email, password) {
+  const r = await api("POST", "/auth/login", { email, password }, { token: null });
+  if (r.ok) useSession(addSession(r.data));
+  return r;
+}
+
+function renderTopbar() {
+  const sel = $("#sessionSelect");
+  const names = Object.keys(S.sessions);
+  sel.innerHTML = `<option value="">— not signed in —</option>` + names.map(n =>
+    `<option value="${esc(n)}" ${S.session?.username === n ? "selected" : ""}>${esc(n)} · ${esc(S.sessions[n].role)}</option>`).join("");
+  $("#rolePill").innerHTML = S.session ? `<span class="pill ${isAdmin() ? "s-acc" : "s-info"}">${esc(S.session.role)}</span>` : `<span class="pill s-muted">GUEST</span>`;
+  renderNav();
+}
+
+// ======================================================================
+// Navigation
+// ======================================================================
+const ROUTES = [
+  { group: "Start" },
+  { id: "overview", label: "Overview" },
+  { id: "tests", label: "Rubric live checks", tag: "ALL" },
+  { group: "Rubric 1 · Discovery" },
+  { id: "registry", label: "Service registry", tag: "R1" },
+  { group: "Rubric 2 & 4 · API + Data" },
+  { id: "elections", label: "Elections & candidates", tag: "R2" },
+  { id: "vote", label: "Voting booth", tag: "R4" },
+  { id: "results", label: "Results", tag: "R4" },
+  { id: "audit", label: "Audit ledger", tag: "R4" },
+  { group: "Rubric 3 · Security" },
+  { id: "auth", label: "Sign in / register", tag: "R3" },
+  { id: "users", label: "User management", tag: "R3" },
+];
+function route() { return (location.hash || "#overview").slice(1); }
+function renderNav() {
+  $("#nav").innerHTML = ROUTES.map(r => r.group ? `<div class="nav-group">${esc(r.group)}</div>` :
+    `<a href="#${r.id}" class="${route() === r.id ? "active" : ""}"><span>${esc(r.label)}</span>${r.tag ? `<span class="tag">${r.tag}</span>` : ""}</a>`).join("");
+}
+function clearTimers() { S.timers.forEach(clearInterval); S.timers = []; }
+function render() {
+  clearTimers();
+  renderNav();
+  const views = { overview, tests, registry, elections, vote, results, audit, auth, users };
+  (views[route()] || overview)();
+}
+function needAdmin(what) {
+  if (isAdmin()) return false;
+  $("#view").innerHTML += `<div class="callout warn mt">${esc(what)} requires the <b>ADMIN</b> role. Click <b>Sign in as admin</b> at the top. (The server enforces this too — try it and watch the 403 in the API console.)</div>`;
+  return true;
+}
+
+// ======================================================================
+// Demo data
+// ======================================================================
+async function demoSetup() {
+  const btn = $("#demoSetupBtn");
+  btn.disabled = true;
+  try {
+    const r = await login(ADMIN.email, ADMIN.password);
+    if (!r.ok) { toast(errorText(r), "bad"); return; }
+    const admin = S.session;
+    const ts = String(Date.now()).slice(-5);
+    const now = Date.now();
+    const active = await api("POST", "/elections", {
+      title: `Student Council ${ts}`, description: "Annual student council election (live demo)",
+      startDate: localISO(new Date(now - 5 * 60000)), endDate: localISO(new Date(now + 7 * 864e5))
+    });
+    if (!notify(active)) return;
+    for (const [name, desc] of [["Aarav Sharma", "Tech Forward Party"], ["Diya Reddy", "Green Campus Alliance"], ["Rohan Varma", "Student Voice"]]) {
+      await api("POST", `/elections/${active.data.electionId}/candidates`, { candidateName: name, description: desc });
+    }
+    const upcoming = await api("POST", "/elections", {
+      title: `Hostel Committee ${ts}`, description: "Starts in 3 days (UPCOMING)",
+      startDate: localISO(new Date(now + 3 * 864e5)), endDate: localISO(new Date(now + 5 * 864e5))
+    });
+    if (upcoming.ok) {
+      for (const n of ["Kavya Nair", "Arjun Rao"]) await api("POST", `/elections/${upcoming.data.electionId}/candidates`, { candidateName: n });
+    }
+    for (const n of ["alice", "bob", "carol"]) {
+      const v = await api("POST", "/auth/register", { username: `${n}_${ts}`, email: `${n}_${ts}@civicvote.edu`, password: "VoterPass123!" }, { token: null });
+      if (v.ok) addSession(v.data);
+    }
+    useSession(admin);
+    toast(`Demo ready: 2 elections (ACTIVE + UPCOMING) and voters alice_${ts}, bob_${ts}, carol_${ts}.\nSwitch user with the selector at the top.`, "ok");
+  } finally { btn.disabled = false; }
+}
+
+// ======================================================================
+// VIEW: Overview
+// ======================================================================
+function overview() {
+  const rub = [
+    ["R1", "Microservices & service discovery", "6 services, Eureka registration with health checks, Feign + circuit breakers, fallbacks, JSON 503s.", "registry"],
+    ["R2", "REST API & HTTP methods", "GET/POST/PUT/PATCH/DELETE, 201 + Location, validation with field errors, one response envelope.", "elections"],
+    ["R3", "Security", "JWT verified at gateway + every service, roles via @PreAuthorize, spoofed headers ignored, internal API key.", "auth"],
+    ["R4", "Database & CRUD", "1→N relationships, query methods, @Version, atomic upsert, rollback, SHA-256 vote ledger.", "audit"],
+    ["R5", "Team & code management", "Git-flow branches, PR template, GitHub Actions CI for all 6 services, CONTRIBUTING.md.", null],
+  ];
+  $("#view").innerHTML = `
+    <h1>CivicVote — tamper-resistant e-voting on microservices</h1>
+    <p class="sub">Every button here calls the real system through the API Gateway. Open the <b>API console</b> at the bottom to show the panel the exact request, status code and JSON envelope.</p>
+    <div class="grid g3">
+      <div class="card"><h2>1 · Sign in</h2><p class="muted small">Bootstrap admin: <code>${ADMIN.email}</code></p><button class="btn" onclick="login(ADMIN.email, ADMIN.password).then(r => notify(r, 'Signed in as ADMIN'))">Sign in as admin</button></div>
+      <div class="card"><h2>2 · Create demo data</h2><p class="muted small">An ACTIVE election (3 candidates), an UPCOMING one and 3 voters.</p><button class="btn primary" onclick="demoSetup()">One-click demo setup</button></div>
+      <div class="card"><h2>3 · Prove the rubric</h2><p class="muted small">Runs about 40 live checks against the running services.</p><a class="btn" href="#tests">Open rubric live checks →</a></div>
+    </div>
+    <div class="card mt"><h2>Architecture</h2>
+      <div class="arch">
+        <div class="lane"><div class="node">Browser / curl<small>this console</small></div></div>
+        <div class="arrow">↓ HTTPS-ready · CORS whitelist · X-Correlation-Id</div>
+        <div class="lane"><div class="node acc">API Gateway :8080<small>JWT check · strips forged headers · blocks internal paths · lb:// routing</small></div>
+          <div class="node">Eureka :8761<small>service registry + health</small></div></div>
+        <div class="arrow">↓ routes resolved through Eureka</div>
+        <div class="lane">
+          <div class="node">Auth :8081<small>users · JWT · roles</small></div>
+          <div class="node">Election :8082<small>elections · candidates</small></div>
+          <div class="node">Voting :8083<small>ballots · hash-chain ledger</small></div>
+          <div class="node">Result :8084<small>atomic tallies</small></div>
         </div>
+        <div class="arrow">↓ database per service (PostgreSQL)</div>
+        <div class="lane"><div class="node">civicvote_auth</div><div class="node">civicvote_election</div><div class="node">civicvote_voting</div><div class="node">civicvote_result</div></div>
+        <p class="muted small">Voting → Election (status, candidates) and Voting → Result (anonymous tally + internal API key) use OpenFeign with Resilience4j circuit breakers.</p>
       </div>
     </div>
-  </div>
+    <div class="grid g5 mt">${rub.map(([k, t, d, link]) => `
+      <div class="card rubric-card"><h3><span class="pill s-acc">${k}</span></h3><b>${esc(t)}</b>
+        <p class="muted small">${esc(d)}</p>${link ? `<a class="btn sm" href="#${link}">Show →</a>` : `<span class="muted small">See GitHub: Actions, PRs, CONTRIBUTING.md</span>`}</div>`).join("")}
+    </div>`;
+}
 
-  <!-- ===================================================================== -->
-  <!-- TAB 2: ELECTION CRUD & CANDIDATES -->
-  <!-- ===================================================================== -->
-  <div id="tab-elections" class="tab-content">
-    <!-- Admin Create Election (Create) -->
-    <div class="card" id="adminCreateSection">
-      <div class="card-title">
-        <span>➕ Create New Election [ADMIN ONLY]</span>
-        <span class="badge badge-admin">POST /elections</span>
-      </div>
-      <form onsubmit="handleCreateElection(event)" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px;">
-        <div class="form-group">
-          <label>Election Title *</label>
-          <input type="text" id="elTitle" placeholder="e.g. Student Council 2026" required />
-        </div>
-        <div class="form-group">
-          <label>Start Date & Time *</label>
-          <input type="datetime-local" id="elStart" required />
-        </div>
-        <div class="form-group">
-          <label>End Date & Time *</label>
-          <input type="datetime-local" id="elEnd" required />
-        </div>
-        <div class="form-group" style="grid-column: 1 / -1;">
-          <label>Description</label>
-          <textarea id="elDesc" placeholder="Describe the purpose, criteria, or rules of this election..."></textarea>
-        </div>
-        <div style="grid-column: 1 / -1;">
-          <button type="submit" class="btn btn-success">Publish Election</button>
-        </div>
+// ======================================================================
+// VIEW: Service registry (R1)
+// ======================================================================
+async function registry() {
+  $("#view").innerHTML = `
+    <div class="row spread"><div><h1>Service registry</h1>
+      <p class="sub">Live from Eureka: every registered instance, its Eureka status, its <code>/actuator/health</code> (including the database) and response time.</p></div>
+      <div class="row"><label class="row small" style="margin:0"><input type="checkbox" id="autoRef" style="width:auto" checked> auto-refresh 4s</label>
+      <button class="btn" id="refBtn">Refresh</button><a class="btn" href="http://localhost:8761" target="_blank" rel="noopener">Eureka dashboard ↗</a></div></div>
+    <div class="grid g5" id="svcGrid"><div class="empty">Loading…</div></div>
+    <div class="card mt"><h2>Fault-tolerance demo (run in a terminal inside <code>civicvote/</code>)</h2>
+      <p class="muted small">Stop a service and watch it go DOWN here (Eureka evicts it within ~30 s). Then try voting: you get a clean <b>503</b>, the vote is <b>rolled back</b>, and after a few failures the circuit breaker opens. Start it again and it re-registers automatically.</p>
+      <table><thead><tr><th>Service</th><th>Stop</th><th>Start</th></tr></thead><tbody>
+      ${["election-service", "voting-service", "result-service", "auth-service"].map(s => `<tr><td><b>${s}</b></td>
+        <td><div class="cmd"><code>./service.sh stop ${s}</code><button class="btn sm" onclick="copy('./service.sh stop ${s}')">Copy</button></div></td>
+        <td><div class="cmd"><code>./service.sh start ${s}</code><button class="btn sm" onclick="copy('./service.sh start ${s}')">Copy</button></div></td></tr>`).join("")}
+      </tbody></table>
+      <ul class="tight small muted mt">
+        <li><b>result-service stopped</b> → vote returns 503 "Your vote was NOT recorded"; the voter can retry later (transaction rolled back).</li>
+        <li><b>election-service stopped</b> → voting fails closed (503); admin results still load with generic names (graceful degradation).</li>
+      </ul>
+    </div>`;
+  const load = async () => {
+    const r = await api("GET", "/system/services", undefined, { silent: true });
+    const grid = $("#svcGrid");
+    if (!grid) return;
+    if (!r.ok) { grid.innerHTML = `<div class="callout bad">${esc(errorText(r))}</div>`; return; }
+    const byId = Object.fromEntries((r.data || []).map(s => [s.serviceId, s]));
+    grid.innerHTML = SERVICES.map(id => {
+      const s = byId[id];
+      if (!s || !s.instances.length) return `<div class="card tight"><b>${id}</b><div class="mt">${statusPill("DOWN")}</div><p class="small muted">Not registered in Eureka</p></div>`;
+      return s.instances.map(i => `<div class="card tight"><b>${id}</b>
+        <div class="row mt small"><span class="muted">Eureka</span>${statusPill(i.eurekaStatus)}</div>
+        <div class="row small" style="margin-top:4px"><span class="muted">Health</span>${statusPill(i.health)}${i.db ? `<span class="muted">DB</span>${statusPill(i.db)}` : ""}</div>
+        <p class="small muted" style="margin:6px 0 0">${esc(i.instanceId)}<br>${esc(i.host)}:${i.port}${i.latencyMs != null ? ` · ${i.latencyMs} ms` : ""}</p></div>`).join("");
+    }).join("");
+  };
+  $("#refBtn").onclick = load;
+  await load();
+  S.timers.push(setInterval(() => { if ($("#autoRef")?.checked) load(); }, 4000));
+}
+function copy(text) { navigator.clipboard?.writeText(text).then(() => toast("Copied: " + text, "ok"), () => toast(text)); }
+
+// ======================================================================
+// VIEW: Auth (R3)
+// ======================================================================
+function auth() {
+  const sess = Object.values(S.sessions);
+  $("#view").innerHTML = `
+    <h1>Sign in / register</h1>
+    <p class="sub">Passwords are BCrypt-hashed; the response is a signed JWT (issuer, expiry, role). Public registration can only create <b>VOTER</b> accounts — try registering as ADMIN to see the <b>403</b>.</p>
+    <div class="grid g2">
+      <form class="card" id="loginForm"><h2>Sign in</h2>
+        <label>Email</label><input id="lEmail" type="email" required value="${ADMIN.email}">
+        <label>Password</label><input id="lPass" type="password" required value="${ADMIN.password}">
+        <div class="row mt"><button class="btn primary">Sign in</button><button type="button" class="btn" id="badPw">Try wrong password (401)</button></div>
+      </form>
+      <form class="card" id="regForm"><h2>Register</h2>
+        <label>Username</label><input id="rUser" required placeholder="e.g. alice_2026">
+        <label>Email</label><input id="rEmail" type="email" required placeholder="alice@civicvote.edu">
+        <label>Password <span class="muted">(8+ chars, a letter and a digit)</span></label><input id="rPass" type="password" required value="VoterPass123!">
+        <label>Requested role</label><select id="rRole"><option>VOTER</option><option>ADMIN</option></select>
+        <div class="row mt"><button class="btn primary">Register</button></div>
       </form>
     </div>
-
-    <!-- Elections List (Read, Update, Delete) -->
-    <div class="card">
-      <div class="card-title">
-        <span>📋 Elections Database (CRUD Management)</span>
-        <button class="btn btn-sm btn-secondary" onclick="loadElections()">🔄 Refresh</button>
-      </div>
-
-      <div style="overflow-x: auto;">
-        <table id="electionsTable">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Title</th>
-              <th>Status</th>
-              <th>Start Date</th>
-              <th>End Date</th>
-              <th>Candidates</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody id="electionsTableBody">
-            <tr>
-              <td colspan="7" style="text-align: center; color: var(--text-muted);">Loading elections from Gateway...</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- TAB 3: VOTING BOOTH -->
-  <!-- ===================================================================== -->
-  <div id="tab-voting" class="tab-content">
-    <div class="grid-2">
-      <!-- Select Election & Candidates -->
-      <div class="card">
-        <div class="card-title">
-          <span>🗳️ Official Ballot Casting</span>
-          <span class="badge badge-voter">POST /votes</span>
-        </div>
-
-        <div class="form-group">
-          <label>Select Active Election:</label>
-          <select id="voteElectionSelect" onchange="onVoteElectionChanged()">
-            <option value="">-- Choose an election --</option>
-          </select>
-        </div>
-
-        <div id="voterStatusAlert" style="display: none; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px;"></div>
-
-        <div class="form-group">
-          <label>Select Candidate:</label>
-          <div id="candidateSelectionList" style="display: flex; flex-direction: column; gap: 8px;">
-            <p style="color: var(--text-muted); font-size: 0.85rem;">Select an election above to view candidates.</p>
-          </div>
-        </div>
-
-        <button class="btn btn-success" id="castVoteBtn" onclick="handleCastVote()" style="width: 100%; margin-top: 10px;">
-          🔒 Submit Confidential Ballot
-        </button>
-      </div>
-
-      <!-- Voting Integrity Explainer -->
-      <div class="card">
-        <div class="card-title">
-          <span>🛡️ Tamper-Resistant Voting Guarantees</span>
-        </div>
-        <ul style="padding-left: 20px; font-size: 0.9rem; color: var(--text-muted); display: flex; flex-direction: column; gap: 10px;">
-          <li><strong style="color: #fff;">One Vote Per User:</strong> Strictly enforced by PostgreSQL database constraint <code style="color: #38bdf8;">UNIQUE(user_id, election_id)</code> in <code style="color: #38bdf8;">civicvote_voting</code>. Duplicate attempts immediately trigger HTTP 409 Conflict.</li>
-          <li><strong style="color: #fff;">Anonymous Ballot Privacy:</strong> Voting Service forwards vote events to Result Service via OpenFeign containing <em>only</em> <code style="color: #38bdf8;">{electionId, candidateId}</code>. Voter identity is never passed to or stored in results.</li>
-          <li><strong style="color: #fff;">Tamper-Resistant Identity:</strong> Voter ID is extracted securely from verified JWT claims in the Spring Security context, preventing identity spoofing.</li>
-          <li><strong style="color: #fff;">Active Election Validation:</strong> Automatically prevents votes on UPCOMING or CLOSED elections.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- TAB 4: RESULTS & WINNER -->
-  <!-- ===================================================================== -->
-  <div id="tab-results" class="tab-content">
-    <div class="card">
-      <div class="card-title">
-        <span>🏆 Live Election Results & Winner Computation</span>
-        <div style="display: flex; gap: 8px;">
-          <select id="resultElectionSelect" onchange="loadResultsForSelected()">
-            <option value="">-- Choose Election --</option>
-          </select>
-          <button class="btn btn-sm btn-secondary" onclick="loadResultsForSelected()">🔄 Update Tally</button>
-        </div>
-      </div>
-
-      <!-- Winner Announcement Banner -->
-      <div id="winnerBanner" style="display: none;" class="winner-card">
-        <div class="winner-trophy">🏆</div>
-        <h2 id="winnerName" style="color: #fbbf24; font-size: 1.4rem;">Winner Name</h2>
-        <p id="winnerVotes" style="color: #93c5fd; font-size: 0.95rem;">Vote Count: 0 (100%)</p>
-        <span class="badge badge-active" style="margin-top: 8px;">Official Winner Declared</span>
-      </div>
-
-      <!-- Candidate Results Breakdown -->
-      <div id="resultsList" style="display: flex; flex-direction: column; gap: 14px;">
-        <p style="color: var(--text-muted); text-align: center; padding: 20px;">Select an election above to view tabulated results.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- TAB 5: RUBRICS COMPLIANCE PROOF -->
-  <!-- ===================================================================== -->
-  <div id="tab-rubrics" class="tab-content">
-    <div class="card">
-      <div class="card-title">
-        <span>2026-2027 SOA [Adv] — Review 2 Rubrics Compliance (10/10 Marks)</span>
-      </div>
-
-      <table>
-        <thead>
-          <tr>
-            <th>Rubric</th>
-            <th>Required 10 Marks Criteria</th>
-            <th>CivicVote Microservices Implementation</th>
-            <th>Score</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>1. Microservices & Eureka Discovery</strong></td>
-            <td>Complete modular microservices, service discovery & robust error handling</td>
-            <td>6 independent microservices (`eureka-server`, `api-gateway`, `auth-service`, `election-service`, `voting-service`, `result-service`) running on ports 8761, 8080, 8081, 8082, 8083, 8084 with isolated PostgreSQL databases.</td>
-            <td><span class="badge badge-active">10 / 10</span></td>
-          </tr>
-          <tr>
-            <td><strong>3. JWT Authentication & Security</strong></td>
-            <td>Token validation, protected endpoints, RBAC, proper error handling</td>
-            <td>Stateless HMAC-SHA512 JWTs, BCrypt passwords, role hierarchy (`ADMIN`, `VOTER`), custom 401 & 403 JSON responses, tamper-resistant SecurityContext claims.</td>
-            <td><span class="badge badge-active">10 / 10</span></td>
-          </tr>
-          <tr>
-            <td><strong>4. API Gateway & Service Integration</strong></td>
-            <td>Fully integrated architecture with secure routing and error handling</td>
-            <td>Spring Cloud Gateway (:8080) dynamically routing via Eureka (`lb://...`), CORS, request latency filter, and OpenFeign inter-service communication with Bearer token relay.</td>
-            <td><span class="badge badge-active">10 / 10</span></td>
-          </tr>
-          <tr>
-            <td><strong>5. Testing, Validation & Demonstration</strong></td>
-            <td>Comprehensive testing, proper validation, reliable E2E demo</td>
-            <td>57 automated JUnit 5 / Mockito / MockMvc tests passing (100%), Jakarta Bean Validation (`@Valid`, `@NotBlank`), and live interactive frontend + `./demo.sh`.</td>
-            <td><span class="badge badge-active">10 / 10</span></td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- ===================================================================== -->
-  <!-- MODAL: EDIT ELECTION (UPDATE) -->
-  <!-- ===================================================================== -->
-  <dialog id="editElectionDialog">
-    <div class="dialog-header">
-      <h3>Edit Election (PUT /elections/:id)</h3>
-      <button class="btn btn-sm btn-secondary" onclick="closeEditDialog()">✕</button>
-    </div>
-    <form onsubmit="handleUpdateElection(event)">
-      <input type="hidden" id="editElId" />
-      <div class="form-group">
-        <label>Election Title</label>
-        <input type="text" id="editElTitle" required />
-      </div>
-      <div class="form-group">
-        <label>Start Date</label>
-        <input type="datetime-local" id="editElStart" required />
-      </div>
-      <div class="form-group">
-        <label>End Date</label>
-        <input type="datetime-local" id="editElEnd" required />
-      </div>
-      <div class="form-group">
-        <label>Description</label>
-        <textarea id="editElDesc"></textarea>
-      </div>
-      <div class="dialog-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeEditDialog()">Cancel</button>
-        <button type="submit" class="btn btn-success">Save Changes</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- ===================================================================== -->
-  <!-- MODAL: ADD CANDIDATE -->
-  <!-- ===================================================================== -->
-  <dialog id="addCandidateDialog">
-    <div class="dialog-header">
-      <h3>Add Candidate to Election</h3>
-      <button class="btn btn-sm btn-secondary" onclick="closeAddCandidateDialog()">✕</button>
-    </div>
-    <form onsubmit="handleAddCandidate(event)">
-      <input type="hidden" id="candElectionId" />
-      <div class="form-group">
-        <label>Candidate Full Name *</label>
-        <input type="text" id="candName" placeholder="e.g. Alice Johnson" required />
-      </div>
-      <div class="form-group">
-        <label>Party / Platform Description</label>
-        <textarea id="candDesc" placeholder="e.g. Innovation Party — Campus Digitalization"></textarea>
-      </div>
-      <div class="dialog-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeAddCandidateDialog()">Cancel</button>
-        <button type="submit" class="btn btn-success">Add Candidate</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- Live Activity Console -->
-  <div style="margin-top: 30px;">
-    <div style="display: flex; justify-content: space-between; align-items: center;">
-      <h3 style="font-size: 0.95rem; color: var(--text-muted); font-weight: 600;">📡 Live API Gateway Console & Audit Log</h3>
-      <button class="btn btn-sm btn-secondary" onclick="clearConsole()">Clear Log</button>
-    </div>
-    <div class="console-box" id="consoleBox">
-      <div class="log-entry"><span class="log-time">[System]</span> CivicVote Frontend initialized. Connected to API Gateway at <span id="gatewayDisplay">http://localhost:8080</span>.</div>
-    </div>
-  </div>
-
-  <!-- JavaScript Client Logic -->
-  <script>
-    let currentUser = null;
-    let currentToken = null;
-    let allElections = [];
-
-    // Initialize defaults
-    document.addEventListener("DOMContentLoaded", () => {
-      // Set default dates
-      const now = new Date();
-      const inOneMonth = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-      document.getElementById("elStart").value = now.toISOString().slice(0, 16);
-      document.getElementById("elEnd").value = inOneMonth.toISOString().slice(0, 16);
-
-      // Check session storage
-      const savedToken = localStorage.getItem("civicvote_token");
-      const savedUser = localStorage.getItem("civicvote_user");
-      if (savedToken && savedUser) {
-        currentToken = savedToken;
-        currentUser = JSON.parse(savedUser);
-        updateUserBanner();
-      }
-
-      loadElections();
-    });
-
-    function getBaseUrl() {
-      return document.getElementById("gatewayUrl").value.trim().replace(/\/$/, "");
-    }
-
-    function switchTab(tabId) {
-      document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
-      document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
-
-      const targetTab = document.getElementById(`tab-${tabId}`);
-      if (targetTab) targetTab.classList.add("active");
-
-      // Highlight active tab button
-      const activeBtn = Array.from(document.querySelectorAll(".tab-btn")).find(b => b.textContent.toLowerCase().includes(tabId));
-      if (activeBtn) activeBtn.classList.add("active");
-
-      if (tabId === "elections") loadElections();
-      if (tabId === "voting") loadVotingOptions();
-      if (tabId === "results") populateResultsDropdown();
-    }
-
-    function logToConsole(method, url, status, message) {
-      const box = document.getElementById("consoleBox");
-      const time = new Date().toLocaleTimeString();
-      const entry = document.createElement("div");
-      entry.className = "log-entry";
-      let statusClass = "log-200";
-      if (status >= 400 && status < 500) statusClass = "log-400";
-      if (status >= 500) statusClass = "log-500";
-
-      entry.innerHTML = `<span class="log-time">[${time}]</span> <strong>${method}</strong> ${url} <span class="${statusClass}">[${status}]</span> ${escapeHtml(message)}`;
-      box.appendChild(entry);
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function clearConsole() {
-      document.getElementById("consoleBox").innerHTML = "";
-    }
-
-    function escapeHtml(str) {
-      if (!str) return "";
-      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    }
-
-    // Every API response uses the standard envelope {success, status, message, data, errors, path}.
-    async function readApi(res) {
-      let body = null;
-      try { body = await res.json(); } catch (e) { body = null; }
-      if (body && typeof body === "object" && "success" in body) {
-        return { ok: res.ok, status: res.status, data: body.data, message: body.message, errors: body.errors, raw: body };
-      }
-      return { ok: res.ok, status: res.status, data: body, message: body && body.message, errors: null, raw: body };
-    }
-
-    function errorText(api) {
-      let msg = api.message || `HTTP ${api.status}`;
-      if (api.errors) {
-        msg += "\n" + Object.entries(api.errors).map(([k, v]) => `• ${k}: ${v}`).join("\n");
-      }
-      return msg;
-    }
-
-    // Paged endpoints return {content: [...], page, size, totalElements...}
-    function asList(d) {
-      return Array.isArray(d) ? d : (d && Array.isArray(d.content) ? d.content : []);
-    }
-
-    // Ping Gateway Health
-    async function checkGatewayHealth() {
-      try {
-        const res = await fetch(`${getBaseUrl()}/actuator/health`);
-        const data = await res.json();
-        logToConsole("GET", "/actuator/health", res.status, JSON.stringify(data));
-        alert(`API Gateway Status: ${data.status || "UP"} (HTTP ${res.status})`);
-      } catch (e) {
-        logToConsole("GET", "/actuator/health", 503, e.message);
-        alert(`Could not connect to Gateway at ${getBaseUrl()}: ${e.message}`);
-      }
-    }
-
-    // Authentication Handlers
-    async function handleRegister(e) {
-      e.preventDefault();
-      const payload = {
-        username: document.getElementById("regUsername").value.trim(),
-        email: document.getElementById("regEmail").value.trim(),
-        password: document.getElementById("regPassword").value,
-        role: document.getElementById("regRole").value
-      };
-
-      try {
-        const res = await fetch(`${getBaseUrl()}/auth/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const api = await readApi(res);
-        const data = api.data || {};
-        logToConsole("POST", "/auth/register", res.status, JSON.stringify(api.raw));
-
-        if (res.ok) {
-          alert(`Registration successful for ${data.username}! You are now logged in as ${data.role}.`);
-          saveSession(data);
-        } else {
-          alert(`Registration Failed: ${errorText(api)}`);
-        }
-      } catch (err) {
-        logToConsole("POST", "/auth/register", 500, err.message);
-        alert(`Network Error: ${err.message}`);
-      }
-    }
-
-    async function handleLogin(e) {
-      e.preventDefault();
-      const payload = {
-        email: document.getElementById("loginEmail").value.trim(),
-        password: document.getElementById("loginPassword").value
-      };
-
-      try {
-        const res = await fetch(`${getBaseUrl()}/auth/login`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-        const api = await readApi(res);
-        const data = api.data || {};
-        logToConsole("POST", "/auth/login", res.status, JSON.stringify(api.raw));
-
-        if (res.ok) {
-          alert(`Welcome back, ${data.username}! Role: ${data.role}`);
-          saveSession(data);
-        } else {
-          alert(`Login Failed: ${errorText(api)}`);
-        }
-      } catch (err) {
-        logToConsole("POST", "/auth/login", 500, err.message);
-        alert(`Network Error: ${err.message}`);
-      }
-    }
-
-    function quickFill(email, password) {
-      document.getElementById("loginEmail").value = email;
-      document.getElementById("loginPassword").value = password;
-    }
-
-    function saveSession(data) {
-      currentToken = data.token;
-      currentUser = {
-        userId: data.userId,
-        username: data.username,
-        role: data.role
-      };
-      localStorage.setItem("civicvote_token", currentToken);
-      localStorage.setItem("civicvote_user", JSON.stringify(currentUser));
-      updateUserBanner();
-    }
-
-    function logout() {
-      currentToken = null;
-      currentUser = null;
-      localStorage.removeItem("civicvote_token");
-      localStorage.removeItem("civicvote_user");
-      updateUserBanner();
-      alert("You have logged out.");
-    }
-
-    function updateUserBanner() {
-      const bannerUsername = document.getElementById("bannerUsername");
-      const bannerRole = document.getElementById("bannerRole");
-      const bannerToken = document.getElementById("bannerToken");
-      const logoutBtn = document.getElementById("logoutBtn");
-
-      if (currentUser && currentToken) {
-        bannerUsername.textContent = `${currentUser.username} (ID: ${currentUser.userId})`;
-        bannerRole.textContent = currentUser.role;
-        bannerRole.className = `badge ${currentUser.role === 'ADMIN' ? 'badge-admin' : 'badge-voter'}`;
-        bannerToken.textContent = `JWT: ${currentToken.slice(0, 18)}...${currentToken.slice(-10)}`;
-        bannerToken.title = currentToken;
-        logoutBtn.style.display = "inline-flex";
-      } else {
-        bannerUsername.textContent = "Anonymous Guest";
-        bannerRole.textContent = "GUEST";
-        bannerRole.className = "badge badge-closed";
-        bannerToken.textContent = "No active token";
-        logoutBtn.style.display = "none";
-      }
-    }
-
-    function getAuthHeaders() {
-      const headers = { "Content-Type": "application/json" };
-      if (currentToken) {
-        headers["Authorization"] = `Bearer ${currentToken}`;
-      }
-      return headers;
-    }
-
-    // =========================================================================
-    // ELECTION CRUD OPERATIONS
-    // =========================================================================
-
-    // CREATE Election (Admin)
-    async function handleCreateElection(e) {
-      e.preventDefault();
-      if (!currentToken) {
-        alert("You must log in as ADMIN to create elections!");
-        return;
-      }
-
-      const payload = {
-        title: document.getElementById("elTitle").value.trim(),
-        description: document.getElementById("elDesc").value.trim(),
-        startDate: document.getElementById("elStart").value,
-        endDate: document.getElementById("elEnd").value
-      };
-
-      try {
-        const res = await fetch(`${getBaseUrl()}/elections`, {
-          method: "POST",
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload)
-        });
-        const api = await readApi(res);
-        const data = api.data || {};
-        logToConsole("POST", "/elections", res.status, JSON.stringify(api.raw));
-
-        if (res.ok) {
-          alert(`Election "${data.title}" successfully created!`);
-          document.getElementById("elTitle").value = "";
-          document.getElementById("elDesc").value = "";
-          loadElections();
-        } else {
-          alert(`Failed to create election: ${errorText(api)}`);
-        }
-      } catch (err) {
-        logToConsole("POST", "/elections", 500, err.message);
-        alert(`Error: ${err.message}`);
-      }
-    }
-
-    // READ Elections
-    async function loadElections() {
-      try {
-        const res = await fetch(`${getBaseUrl()}/elections?size=100`, {
-          headers: getAuthHeaders()
-        });
-        const listApi = await readApi(res);
-        const data = asList(listApi.data);
-        logToConsole("GET", "/elections", res.status, res.ok ? `Retrieved ${data.length} elections` : errorText(listApi));
-
-        const tbody = document.getElementById("electionsTableBody");
-        tbody.innerHTML = "";
-
-        if (!Array.isArray(data) || data.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--text-muted);">No elections found in database. Create one above!</td></tr>`;
-          allElections = [];
-          return;
-        }
-
-        allElections = data;
-
-        data.forEach(el => {
-          const row = document.createElement("tr");
-          let statusBadge = "badge-active";
-          if (el.status === "UPCOMING") statusBadge = "badge-upcoming";
-          if (el.status === "CLOSED") statusBadge = "badge-closed";
-
-          const candCount = el.candidates ? el.candidates.length : 0;
-
-          row.innerHTML = `
-            <td><strong>#${el.electionId}</strong></td>
-            <td>
-              <div><strong>${escapeHtml(el.title)}</strong></div>
-              <small style="color: var(--text-muted);">${escapeHtml(el.description || 'No description')}</small>
-            </td>
-            <td><span class="badge ${statusBadge}">${el.status}</span></td>
-            <td><small>${formatDate(el.startDate)}</small></td>
-            <td><small>${formatDate(el.endDate)}</small></td>
-            <td>
-              <span class="badge badge-voter">${candCount} Candidates</span>
-            </td>
-            <td>
-              <div class="actions-cell">
-                <button class="btn btn-sm btn-secondary" onclick="openAddCandidateModal(${el.electionId})">➕ Candidate</button>
-                <button class="btn btn-sm btn-warning" onclick="openEditModal(${el.electionId})">✏️ Edit</button>
-                <button class="btn btn-sm btn-danger" onclick="deleteElection(${el.electionId})">🗑️ Delete</button>
-              </div>
-            </td>
-          `;
-          tbody.appendChild(row);
-        });
-
-      } catch (err) {
-        logToConsole("GET", "/elections", 500, err.message);
-      }
-    }
-
-    function formatDate(isoStr) {
-      if (!isoStr) return "-";
-      return new Date(isoStr).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-    }
-
-    // UPDATE Election (Admin)
-    function openEditModal(electionId) {
-      const el = allElections.find(e => e.electionId === electionId);
-      if (!el) return;
-
-      document.getElementById("editElId").value = el.electionId;
-      document.getElementById("editElTitle").value = el.title;
-      document.getElementById("editElDesc").value = el.description || "";
-      document.getElementById("editElStart").value = el.startDate ? el.startDate.slice(0, 16) : "";
-      document.getElementById("editElEnd").value = el.endDate ? el.endDate.slice(0, 16) : "";
-
-      document.getElementById("editElectionDialog").showModal();
-    }
-
-    function closeEditDialog() {
-      document.getElementById("editElectionDialog").close();
-    }
-
-    async function handleUpdateElection(e) {
-      e.preventDefault();
-      const id = document.getElementById("editElId").value;
-      const payload = {
-        title: document.getElementById("editElTitle").value.trim(),
-        description: document.getElementById("editElDesc").value.trim(),
-        startDate: document.getElementById("editElStart").value,
-        endDate: document.getElementById("editElEnd").value
-      };
-
-      try {
-        const res = await fetch(`${getBaseUrl()}/elections/${id}`, {
-          method: "PUT",
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload)
-        });
-        const api = await readApi(res);
-        const data = api.data || {};
-        logToConsole("PUT", `/elections/${id}`, res.status, JSON.stringify(api.raw));
-
-        if (res.ok) {
-          alert(`Election #${id} updated successfully!`);
-          closeEditDialog();
-          loadElections();
-        } else {
-          alert(`Update failed: ${errorText(api)}`);
-        }
-      } catch (err) {
-        logToConsole("PUT", `/elections/${id}`, 500, err.message);
-        alert(`Error: ${err.message}`);
-      }
-    }
-
-    // DELETE Election (Admin)
-    async function deleteElection(electionId) {
-      if (!confirm(`Are you sure you want to delete Election #${electionId}? This action cannot be undone.`)) {
-        return;
-      }
-
-      try {
-        const res = await fetch(`${getBaseUrl()}/elections/${electionId}`, {
-          method: "DELETE",
-          headers: getAuthHeaders()
-        });
-        logToConsole("DELETE", `/elections/${electionId}`, res.status, "Election deleted");
-
-        if (res.status === 204 || res.ok) {
-          alert(`Election #${electionId} deleted successfully.`);
-          loadElections();
-        } else {
-          const errData = await readApi(res);
-          alert(`Failed to delete: ${errorText(errData)}`);
-        }
-      } catch (err) {
-        logToConsole("DELETE", `/elections/${electionId}`, 500, err.message);
-        alert(`Error: ${err.message}`);
-      }
-    }
-
-    // Add Candidate Modal (Admin)
-    function openAddCandidateModal(electionId) {
-      document.getElementById("candElectionId").value = electionId;
-      document.getElementById("candName").value = "";
-      document.getElementById("candDesc").value = "";
-      document.getElementById("addCandidateDialog").showModal();
-    }
-
-    function closeAddCandidateDialog() {
-      document.getElementById("addCandidateDialog").close();
-    }
-
-    async function handleAddCandidate(e) {
-      e.preventDefault();
-      const electionId = document.getElementById("candElectionId").value;
-      const payload = {
-        candidateName: document.getElementById("candName").value.trim(),
-        description: document.getElementById("candDesc").value.trim()
-      };
-
-      try {
-        const res = await fetch(`${getBaseUrl()}/elections/${electionId}/candidates`, {
-          method: "POST",
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload)
-        });
-        const api = await readApi(res);
-        const data = api.data || {};
-        logToConsole("POST", `/elections/${electionId}/candidates`, res.status, JSON.stringify(api.raw));
-
-        if (res.ok) {
-          alert(`Candidate "${data.candidateName}" added to Election #${electionId}!`);
-          closeAddCandidateDialog();
-          loadElections();
-        } else {
-          alert(`Failed to add candidate: ${errorText(api)}`);
-        }
-      } catch (err) {
-        logToConsole("POST", `/elections/${electionId}/candidates`, 500, err.message);
-        alert(`Error: ${err.message}`);
-      }
-    }
-
-    // =========================================================================
-    // VOTING BOOTH
-    // =========================================================================
-
-    async function loadVotingOptions() {
-      const select = document.getElementById("voteElectionSelect");
-      select.innerHTML = '<option value="">-- Choose an election --</option>';
-
-      // Fetch fresh elections list
-      try {
-        const res = await fetch(`${getBaseUrl()}/elections?size=100`, { headers: getAuthHeaders() });
-        const elections = asList((await readApi(res)).data);
-        allElections = elections;
-
-        elections.forEach(el => {
-          const opt = document.createElement("option");
-          opt.value = el.electionId;
-          opt.textContent = `#${el.electionId} — ${el.title} (${el.status})`;
-          select.appendChild(opt);
-        });
-      } catch (e) {
-        console.error(e);
-      }
-    }
-
-    async function onVoteElectionChanged() {
-      const electionId = document.getElementById("voteElectionSelect").value;
-      const listContainer = document.getElementById("candidateSelectionList");
-      const statusAlert = document.getElementById("voterStatusAlert");
-      const castBtn = document.getElementById("castVoteBtn");
-
-      if (!electionId) {
-        listContainer.innerHTML = `<p style="color: var(--text-muted); font-size: 0.85rem;">Select an election above.</p>`;
-        statusAlert.style.display = "none";
-        return;
-      }
-
-      // 1. Check if user already voted
-      if (currentUser && currentToken) {
-        try {
-          const statusRes = await fetch(`${getBaseUrl()}/votes/status/${electionId}`, {
-            headers: getAuthHeaders()
-          });
-          const statusData = (await readApi(statusRes)).data || {};
-          logToConsole("GET", `/votes/status/${electionId}`, statusRes.status, JSON.stringify(statusData));
-
-          statusAlert.style.display = "block";
-          if (statusData.hasVoted) {
-            statusAlert.style.background = "rgba(220, 38, 38, 0.2)";
-            statusAlert.style.border = "1px solid var(--danger)";
-            statusAlert.innerHTML = `⚠️ <strong>Duplicate Vote Protection:</strong> You have ALREADY voted in this election. Further votes will be rejected.`;
-            castBtn.disabled = true;
-          } else {
-            statusAlert.style.background = "rgba(22, 163, 74, 0.2)";
-            statusAlert.style.border = "1px solid var(--success)";
-            statusAlert.innerHTML = `✅ <strong>Eligible Voter:</strong> You have not voted in this election yet.`;
-            castBtn.disabled = false;
-          }
-        } catch (e) {
-          console.error(e);
-        }
-      }
-
-      // 2. Fetch candidates for this election
-      try {
-        const res = await fetch(`${getBaseUrl()}/elections/${electionId}/candidates`, {
-          headers: getAuthHeaders()
-        });
-        const candidates = asList((await readApi(res)).data);
-        logToConsole("GET", `/elections/${electionId}/candidates`, res.status, `Loaded ${candidates.length} candidates`);
-
-        if (!Array.isArray(candidates) || candidates.length === 0) {
-          listContainer.innerHTML = `<p style="color: var(--warning); font-size: 0.85rem;">No candidates registered for this election yet.</p>`;
-          return;
-        }
-
-        listContainer.innerHTML = "";
-        candidates.forEach(cand => {
-          const item = document.createElement("label");
-          item.style.cssText = "display: flex; align-items: flex-start; gap: 10px; background: rgba(0,0,0,0.25); padding: 12px; border-radius: 8px; border: 1px solid var(--card-border); cursor: pointer;";
-          item.innerHTML = `
-            <input type="radio" name="candidateChoice" value="${cand.candidateId}" style="width: auto; margin-top: 4px;" required />
-            <div>
-              <strong style="color: #fff; font-size: 0.95rem;">${escapeHtml(cand.candidateName)}</strong>
-              <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 2px;">${escapeHtml(cand.description || 'No party statement')}</p>
-            </div>
-          `;
-          listContainer.appendChild(item);
-        });
-      } catch (err) {
-        listContainer.innerHTML = `<p style="color: var(--danger);">Failed to load candidates.</p>`;
-      }
-    }
-
-    async function handleCastVote() {
-      if (!currentToken) {
-        alert("You must log in to cast a vote!");
-        return;
-      }
-
-      const electionId = document.getElementById("voteElectionSelect").value;
-      if (!electionId) {
-        alert("Please select an election!");
-        return;
-      }
-
-      const selectedRadio = document.querySelector('input[name="candidateChoice"]:checked');
-      if (!selectedRadio) {
-        alert("Please select a candidate to vote for!");
-        return;
-      }
-
-      const candidateId = Number(selectedRadio.value);
-
-      const payload = {
-        electionId: Number(electionId),
-        candidateId: candidateId
-      };
-
-      try {
-        const res = await fetch(`${getBaseUrl()}/votes`, {
-          method: "POST",
-          headers: getAuthHeaders(),
-          body: JSON.stringify(payload)
-        });
-        const api = await readApi(res);
-        const data = api.data || {};
-        logToConsole("POST", "/votes", res.status, JSON.stringify(api.raw));
-
-        if (res.status === 201) {
-          alert(`🎉 SUCCESS! Your vote (Vote ID: #${data.voteId}) has been recorded anonymously and securely!\n\nReceipt (SHA-256 ledger hash):\n${data.receipt}`);
-          onVoteElectionChanged();
-        } else if (res.status === 409) {
-          alert(`🛑 DUPLICATE VOTE REJECTED: ${api.message || 'You have already voted in this election!'}`);
-        } else {
-          alert(`Vote Rejected (HTTP ${res.status}): ${errorText(api)}`);
-        }
-      } catch (err) {
-        logToConsole("POST", "/votes", 500, err.message);
-        alert(`Error: ${err.message}`);
-      }
-    }
-
-    // =========================================================================
-    // RESULTS & WINNER
-    // =========================================================================
-
-    async function populateResultsDropdown() {
-      const select = document.getElementById("resultElectionSelect");
-      select.innerHTML = '<option value="">-- Choose Election --</option>';
-
-      try {
-        const res = await fetch(`${getBaseUrl()}/elections?size=100`, { headers: getAuthHeaders() });
-        const elections = asList((await readApi(res)).data);
-        allElections = elections;
-
-        elections.forEach(el => {
-          const opt = document.createElement("option");
-          opt.value = el.electionId;
-          opt.textContent = `#${el.electionId} — ${el.title}`;
-          select.appendChild(opt);
-        });
-      } catch (e) {
-        console.error(e);
-      }
-    }
-
-    async function loadResultsForSelected() {
-      const electionId = document.getElementById("resultElectionSelect").value;
-      const resultsContainer = document.getElementById("resultsList");
-      const winnerBanner = document.getElementById("winnerBanner");
-
-      if (!electionId) {
-        resultsContainer.innerHTML = `<p style="color: var(--text-muted); text-align: center; padding: 20px;">Select an election above.</p>`;
-        winnerBanner.style.display = "none";
-        return;
-      }
-
-      // Fetch Results
-      try {
-        const res = await fetch(`${getBaseUrl()}/results/${electionId}`, { headers: getAuthHeaders() });
-        const resultsApi = await readApi(res);
-        const results = asList(resultsApi.data);
-        logToConsole("GET", `/results/${electionId}`, res.status, JSON.stringify(resultsApi.raw));
-
-        if (!res.ok) {
-          resultsContainer.innerHTML = `<p style="color: var(--warning); text-align: center; padding: 20px;">🔒 ${escapeHtml(resultsApi.message)}</p>`;
-          winnerBanner.style.display = "none";
-          return;
-        }
-
-        if (!Array.isArray(results) || results.length === 0) {
-          resultsContainer.innerHTML = `<p style="color: var(--text-muted); text-align: center; padding: 20px;">No votes have been cast in this election yet.</p>`;
-          winnerBanner.style.display = "none";
-          return;
-        }
-
-        resultsContainer.innerHTML = "";
-        results.forEach(item => {
-          const card = document.createElement("div");
-          card.style.cssText = "background: rgba(0,0,0,0.25); border: 1px solid var(--card-border); border-radius: 8px; padding: 14px;";
-          card.innerHTML = `
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-              <strong style="font-size: 1rem; color: #fff;">${escapeHtml(item.candidateName)}</strong>
-              <span style="font-weight: 600; color: #38bdf8;">${item.voteCount} votes (${item.percentage}%)</span>
-            </div>
-            <div class="progress-bar-container">
-              <div class="progress-bar" style="width: ${item.percentage}%;"></div>
-            </div>
-          `;
-          resultsContainer.appendChild(card);
-        });
-
-        // Fetch Winner
-        const winnerRes = await fetch(`${getBaseUrl()}/results/${electionId}/winner`, { headers: getAuthHeaders() });
-        if (winnerRes.ok) {
-          const winnerData = (await readApi(winnerRes)).data;
-          logToConsole("GET", `/results/${electionId}/winner`, winnerRes.status, JSON.stringify(winnerData));
-          winnerBanner.style.display = "block";
-          document.getElementById("winnerName").textContent = winnerData.candidateName;
-          document.getElementById("winnerVotes").textContent = `Leading with ${winnerData.voteCount} vote(s) — ${winnerData.percentage}% of total ballot`;
-        } else {
-          winnerBanner.style.display = "none";
-        }
-      } catch (err) {
-        logToConsole("GET", `/results/${electionId}`, 500, err.message);
-      }
-    }
-  </script>
+    <div class="card mt"><div class="row spread"><h2>Saved sessions</h2><span class="muted small">Switch identity instantly during the demo</span></div>
+      ${sess.length ? `<table><thead><tr><th>User</th><th>Role</th><th>User id</th><th>Token</th><th></th></tr></thead><tbody>
+        ${sess.map(s => `<tr><td><b>${esc(s.username)}</b><div class="small muted">${esc(s.email || "")}</div></td><td>${statusPill(s.role)}</td><td>${esc(s.userId)}</td>
+          <td class="mono muted">${esc(s.token.slice(0, 22))}…</td>
+          <td><button class="btn sm" onclick="useSession(S.sessions['${esc(s.username)}'])">${S.session?.username === s.username ? "Active" : "Use"}</button>
+          <button class="btn sm" onclick="decodeJwt('${esc(s.username)}')">Decode JWT</button></td></tr>`).join("")}</tbody></table>`
+        : `<div class="empty">No sessions yet. Sign in, or use <b>One-click demo setup</b>.</div>`}
+    </div>`;
+  $("#loginForm").onsubmit = async e => { e.preventDefault(); const r = await login($("#lEmail").value, $("#lPass").value); notify(r, `Signed in as ${r.data?.username} (${r.data?.role})`); };
+  $("#badPw").onclick = async () => notify(await api("POST", "/auth/login", { email: $("#lEmail").value, password: "WrongPassword1" }, { token: null }));
+  $("#regForm").onsubmit = async e => {
+    e.preventDefault();
+    const r = await api("POST", "/auth/register", { username: $("#rUser").value, email: $("#rEmail").value, password: $("#rPass").value, role: $("#rRole").value }, { token: null });
+    if (notify(r, `Registered ${r.data?.username} as ${r.data?.role}`)) useSession(addSession(r.data));
+  };
+}
+function decodeJwt(name) {
+  const t = S.sessions[name].token.split(".");
+  const dec = p => JSON.parse(atob(p.replace(/-/g, "+").replace(/_/g, "/")));
+  const payload = dec(t[1]);
+  ["iat", "exp"].forEach(k => payload[k] && (payload[k] = `${payload[k]}  (${new Date(payload[k] * 1000).toLocaleString()})`));
+  openDialog(`<h2>JWT of ${esc(name)}</h2><p class="small muted">Header and payload are only Base64 — anyone can read them. Security comes from the <b>signature</b>: change one character and every service rejects the token with 401.</p>
+    <div class="small muted">Header</div><pre>${esc(JSON.stringify(dec(t[0]), null, 2))}</pre>
+    <div class="small muted mt">Payload (claims)</div><pre>${esc(JSON.stringify(payload, null, 2))}</pre>
+    <div class="small muted mt">Signature (HMAC-SHA)</div><pre class="break">${esc(t[2])}</pre>
+    <div class="row mt"><button class="btn" onclick="dlg.close()">Close</button></div>`);
+}
+
+// ======================================================================
+// VIEW: Elections (R2)
+// ======================================================================
+const EL = { status: "", search: "", page: 0, size: 8 };
+async function elections() {
+  $("#view").innerHTML = `
+    <div class="row spread"><div><h1>Elections & candidates</h1>
+      <p class="sub">Full CRUD: <code>POST</code> 201 + Location · <code>GET</code> paged/filtered · <code>PATCH</code> partial update · <code>DELETE</code> 204. Closed elections are immutable; ACTIVE ones can't be deleted.</p></div></div>
+    <div class="grid g3" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
+      <form class="card" id="newEl"><h2>Create election <span class="pill s-acc">ADMIN</span></h2>
+        <label>Title</label><input id="eTitle" required minlength="3" placeholder="Student Council 2026">
+        <label>Description</label><textarea id="eDesc" rows="2"></textarea>
+        <label>Start</label><input id="eStart" type="datetime-local" required>
+        <label>End</label><input id="eEnd" type="datetime-local" required>
+        <div class="row mt"><button class="btn primary">Create</button><button type="button" class="btn" id="badEl">Send invalid (400)</button></div>
+      </form>
+      <div class="card"><div class="row spread mb">
+          <div class="row"><select id="fStatus" style="width:auto"><option value="">All statuses</option><option>ACTIVE</option><option>UPCOMING</option><option>CLOSED</option></select>
+          <input id="fSearch" placeholder="Search title" style="width:200px" value="${esc(EL.search)}"></div>
+          <div class="row small muted" id="pager"></div></div>
+        <div id="elTable"><div class="empty">Loading…</div></div></div>
+    </div>`;
+  const now = new Date();
+  $("#eStart").value = localISO(new Date(now - 60000));
+  $("#eEnd").value = localISO(new Date(+now + 7 * 864e5));
+  $("#fStatus").value = EL.status;
+  $("#fStatus").onchange = e => { EL.status = e.target.value; EL.page = 0; loadElections(); };
+  let deb; $("#fSearch").oninput = e => { clearTimeout(deb); deb = setTimeout(() => { EL.search = e.target.value; EL.page = 0; loadElections(); }, 300); };
+  $("#newEl").onsubmit = async e => {
+    e.preventDefault();
+    const r = await api("POST", "/elections", { title: $("#eTitle").value, description: $("#eDesc").value, startDate: $("#eStart").value, endDate: $("#eEnd").value });
+    if (notify(r, `Created election #${r.data?.electionId} (Location: ${r.location || "-"})`)) { $("#eTitle").value = ""; loadElections(); }
+  };
+  $("#badEl").onclick = async () => notify(await api("POST", "/elections", { title: "", startDate: $("#eEnd").value, endDate: $("#eStart").value }));
+  loadElections();
+}
+async function loadElections() {
+  const q = new URLSearchParams({ page: EL.page, size: EL.size, sort: "id,desc" });
+  if (EL.status) q.set("status", EL.status);
+  if (EL.search) q.set("search", EL.search);
+  const r = await api("GET", `/elections?${q}`);
+  const box = $("#elTable"); if (!box) return;
+  if (!r.ok) { box.innerHTML = `<div class="callout warn">${esc(errorText(r))}</div>`; $("#pager").innerHTML = ""; return; }
+  const p = r.data, rows = p.content || [];
+  $("#pager").innerHTML = `<button class="btn sm" ${p.first ? "disabled" : ""} onclick="EL.page--;loadElections()">‹</button>
+    page ${p.page + 1} of ${Math.max(p.totalPages, 1)} · ${p.totalElements} total
+    <button class="btn sm" ${p.last ? "disabled" : ""} onclick="EL.page++;loadElections()">›</button>`;
+  box.innerHTML = rows.length ? `<table><thead><tr><th>#</th><th>Election</th><th>Status</th><th>Window</th><th>Cand.</th><th>v</th><th></th></tr></thead><tbody>
+    ${rows.map(e => `<tr><td class="mono">${e.electionId}</td><td><b>${esc(e.title)}</b><div class="small muted">${esc(e.description || "")}</div></td>
+      <td>${statusPill(e.status)}</td><td class="small">${fmtDate(e.startDate)}<br>${fmtDate(e.endDate)}</td><td>${e.candidateCount}</td>
+      <td class="mono muted" title="@Version optimistic-lock counter">${e.version}</td>
+      <td><div class="row"><button class="btn sm" onclick="candidatesDialog(${e.electionId})">Candidates</button>
+        <button class="btn sm" onclick="editDialog(${e.electionId})">Edit</button>
+        <button class="btn sm danger" onclick="deleteElection(${e.electionId})">Delete</button></div></td></tr>`).join("")}
+    </tbody></table>` : `<div class="empty">No elections match. Create one, or use <b>One-click demo setup</b>.</div>`;
+}
+function openDialog(html) { const d = $("#dlg"); d.innerHTML = html; if (!d.open) d.showModal(); return d; }
+const dlg = { close: () => $("#dlg").close() };
+async function candidatesDialog(id) {
+  const r = await api("GET", `/elections/${id}/candidates`);
+  const list = r.data || [];
+  openDialog(`<h2>Candidates of election #${id}</h2>
+    ${list.length ? `<table><tbody>${list.map(c => `<tr><td class="mono">${c.candidateId}</td><td><b>${esc(c.candidateName)}</b><div class="small muted">${esc(c.description || "")}</div></td>
+      <td><button class="btn sm danger" onclick="removeCandidate(${id},${c.candidateId})">Remove</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">No candidates yet.</div>`}
+    <form id="candForm" class="mt"><label>New candidate name</label><input id="cName" required minlength="2">
+      <label>Description / party</label><input id="cDesc">
+      <div class="row mt"><button class="btn primary">Add candidate</button><button type="button" class="btn" onclick="dlg.close()">Close</button></div></form>
+    <p class="small muted mt">Duplicate names → 409 · removing a candidate after voting started → 409 (tamper-resistance).</p>`);
+  $("#candForm").onsubmit = async e => {
+    e.preventDefault();
+    const a = await api("POST", `/elections/${id}/candidates`, { candidateName: $("#cName").value, description: $("#cDesc").value });
+    if (notify(a, "Candidate added")) { candidatesDialog(id); loadElections(); }
+  };
+}
+async function removeCandidate(eid, cid) { if (notify(await api("DELETE", `/elections/${eid}/candidates/${cid}`), "Candidate removed")) { candidatesDialog(eid); loadElections(); } }
+async function editDialog(id) {
+  const r = await api("GET", `/elections/${id}`); if (!notify(r, " ") && !r.ok) return;
+  const e = r.data;
+  openDialog(`<h2>Edit election #${id} <span class="pill s-muted">version ${e.version}</span></h2>
+    <p class="small muted">Sends <code>PATCH</code> with only the fields you changed (partial update). The <code>@Version</code> counter increases on every update — concurrent edits get 409.</p>
+    <form id="editForm"><label>Title</label><input id="xTitle" value="${esc(e.title)}">
+      <label>Description</label><textarea id="xDesc" rows="2">${esc(e.description || "")}</textarea>
+      <label>End</label><input id="xEnd" type="datetime-local" value="${esc((e.endDate || "").slice(0, 16))}">
+      <div class="row mt"><button class="btn primary">Save (PATCH)</button><button type="button" class="btn" onclick="dlg.close()">Cancel</button></div></form>`);
+  $("#editForm").onsubmit = async ev => {
+    ev.preventDefault();
+    const body = {};
+    if ($("#xTitle").value !== e.title) body.title = $("#xTitle").value;
+    if ($("#xDesc").value !== (e.description || "")) body.description = $("#xDesc").value;
+    if ($("#xEnd").value && $("#xEnd").value !== (e.endDate || "").slice(0, 16)) body.endDate = $("#xEnd").value;
+    const u = await api("PATCH", `/elections/${id}`, body);
+    if (notify(u, `Updated — version ${e.version} → ${u.data?.version}`)) { dlg.close(); loadElections(); }
+  };
+}
+async function deleteElection(id) {
+  if (!confirm(`Delete election #${id}? (ACTIVE elections are protected and return 409)`)) return;
+  if (notify(await api("DELETE", `/elections/${id}`), `Election #${id} deleted (204 No Content)`)) loadElections();
+}
+
+// ======================================================================
+// VIEW: Voting booth (R4)
+// ======================================================================
+async function vote() {
+  $("#view").innerHTML = `<h1>Voting booth</h1>
+    <p class="sub">The voter's identity comes <b>only</b> from the JWT. Each ballot is linked into a SHA-256 hash chain and the voter receives the hash as a receipt. Admins cannot vote (separation of duties).</p>
+    ${!S.session ? `<div class="callout warn">Sign in as a voter first (use <b>One-click demo setup</b>, then pick a voter at the top).</div>` : isAdmin() ? `<div class="callout warn">You are ADMIN — the server will answer <b>403</b> if you try to vote. Switch to a voter at the top.</div>` : ""}
+    <div class="grid g2 mt">
+      <div class="card"><h2>Cast a ballot</h2>
+        <label>Active election</label><select id="vEl"><option value="">Loading…</option></select>
+        <div id="vStatus" class="mt"></div><div id="vCands" class="grid mt" style="gap:8px"></div>
+        <div class="row mt"><button class="btn primary" id="castBtn" disabled>Cast vote</button>
+          <label class="row small" style="margin:0"><input type="checkbox" id="spoof" style="width:auto"> also send forged <code>X-User-Id: 1</code></label></div>
+        <div id="receipt" class="mt"></div></div>
+      <div class="card"><div class="row spread"><h2>My ballots</h2><button class="btn sm" id="myRef">Refresh</button></div><div id="myVotes"></div></div>
+    </div>`;
+  const r = await api("GET", "/elections?status=ACTIVE&size=100");
+  const els = r.data?.content || [];
+  $("#vEl").innerHTML = `<option value="">— choose —</option>` + els.map(e => `<option value="${e.electionId}">#${e.electionId} · ${esc(e.title)}</option>`).join("");
+  $("#vEl").onchange = () => loadBallot(false);
+  $("#castBtn").onclick = castVote;
+  $("#myRef").onclick = loadMyVotes;
+  loadMyVotes();
+}
+async function loadBallot(keepReceipt = false) {
+  const id = $("#vEl").value;
+  $("#vCands").innerHTML = ""; $("#vStatus").innerHTML = ""; $("#castBtn").disabled = true;
+  if (!keepReceipt) $("#receipt").innerHTML = "";
+  if (!id) return;
+  const [st, cs] = await Promise.all([api("GET", `/votes/status/${id}`), api("GET", `/elections/${id}/candidates`)]);
+  if (st.ok) $("#vStatus").innerHTML = st.data.hasVoted
+    ? `<div class="callout warn">You already voted in this election (${fmtDate(st.data.votedAt)}). A second vote returns <b>409</b>.</div>`
+    : `<div class="callout ok">Eligible — you have not voted in this election yet.</div>`;
+  const list = cs.data || [];
+  $("#vCands").innerHTML = list.length ? list.map(c => `<label class="cand"><input type="radio" name="cand" value="${c.candidateId}">
+      <div><b>${esc(c.candidateName)}</b><div class="small muted">${esc(c.description || "")}</div></div></label>`).join("")
+    : `<div class="empty">No candidates.</div>`;
+  $("#castBtn").disabled = !list.length;
+}
+async function castVote() {
+  const id = Number($("#vEl").value), cand = document.querySelector('input[name="cand"]:checked');
+  if (!cand) return toast("Pick a candidate first", "warn");
+  const r = await api("POST", "/votes", { electionId: id, candidateId: Number(cand.value) }, { headers: $("#spoof").checked ? { "X-User-Id": "1" } : {} });
+  if (r.ok) {
+    $("#receipt").innerHTML = `<div class="callout ok"><b>Vote recorded</b> (vote #${r.data.voteId}, ${fmtDate(r.data.castAt)})${$("#spoof").checked ? " — the forged X-User-Id header was ignored; your id came from the JWT." : ""}
+      <div class="small muted mt">Receipt — SHA-256 ledger hash</div><div class="mono break">${esc(r.data.receipt)}</div></div>`;
+    loadBallot(true); loadMyVotes();
+  } else $("#receipt").innerHTML = `<div class="callout ${r.status >= 500 ? "bad" : "warn"}">${esc(errorText(r))}</div>`;
+}
+async function loadMyVotes() {
+  const box = $("#myVotes"); if (!S.session) { box.innerHTML = `<div class="empty">Not signed in.</div>`; return; }
+  const r = await api("GET", "/votes/me"); if (!$("#myVotes")) return;
+  const list = r.data || [];
+  box.innerHTML = list.length ? `<table><thead><tr><th>Vote</th><th>Election</th><th>Cast</th><th>Receipt</th></tr></thead><tbody>
+    ${list.map(v => `<tr><td class="mono">#${v.voteId}</td><td>#${v.electionId}</td><td class="small">${fmtDate(v.castAt)}</td><td class="mono small">${esc((v.receipt || "legacy").slice(0, 16))}…</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty">No ballots yet.</div>`;
+}
+
+// ======================================================================
+// VIEW: Results (R4)
+// ======================================================================
+async function results() {
+  $("#view").innerHTML = `<h1>Results</h1>
+    <p class="sub">Tallies are incremented with one atomic SQL upsert (no lost updates). <b>ADMIN</b> sees live results; <b>VOTERs</b> only after the election closes — try both roles.</p>
+    <div class="card"><div class="row"><select id="rEl" style="max-width:420px"><option>Loading…</option></select><button class="btn" id="rRef">Refresh</button></div>
+      <div id="rBox" class="mt"></div></div>`;
+  const r = await api("GET", "/elections?size=100");
+  const els = r.data?.content || [];
+  $("#rEl").innerHTML = `<option value="">— choose election —</option>` + els.map(e => `<option value="${e.electionId}">#${e.electionId} · ${esc(e.title)} (${e.status})</option>`).join("");
+  $("#rEl").onchange = loadResults; $("#rRef").onclick = loadResults;
+}
+async function loadResults() {
+  const id = $("#rEl").value, box = $("#rBox"); if (!id) { box.innerHTML = ""; return; }
+  const r = await api("GET", `/results/${id}/summary`);
+  if (!r.ok) { box.innerHTML = `<div class="callout ${r.status === 403 ? "warn" : "bad"}">🔒 ${esc(errorText(r))}</div>`; return; }
+  const s = r.data, rows = s.results || [];
+  box.innerHTML = `<div class="grid g3"><div><div class="muted small">Total votes</div><div class="stat">${s.totalVotes}</div></div>
+      <div><div class="muted small">${s.tie ? "Tie between" : "Leading"}</div><div class="stat" style="font-size:18px">${s.leaders.length ? s.leaders.map(l => esc(l.candidateName)).join(" & ") : "—"}</div></div>
+      <div><div class="muted small">Message</div><div>${esc(r.message)}</div></div></div>
+    <div class="grid mt" style="gap:12px">${rows.map(x => `<div><div class="row spread"><b>${esc(x.candidateName)}</b><span class="muted">${x.voteCount} votes · ${x.percentage}%</span></div>
+      <div class="bar"><i style="width:${x.percentage}%"></i></div></div>`).join("") || `<div class="empty">No candidates.</div>`}</div>`;
+}
+
+// ======================================================================
+// VIEW: Audit ledger (R4)
+// ======================================================================
+async function audit() {
+  $("#view").innerHTML = `<h1>Audit ledger</h1>
+    <p class="sub">Every vote stores <code>voteHash = SHA-256(previousHash | election | candidate | user | time)</code>. The audit recomputes the chain: editing, deleting or re-ordering any ballot in the database is detected at that exact vote.</p>`;
+  if (needAdmin("The audit")) return;
+  $("#view").innerHTML += `<div class="grid g2"><div class="card"><h2>Verify an election</h2>
+      <select id="aEl"><option>Loading…</option></select>
+      <div class="row mt"><button class="btn primary" id="aRun">Verify hash chain</button><button class="btn" id="aCount">Turnout per candidate</button></div>
+      <div id="aBox" class="mt"></div></div>
+    <div class="card"><h2>Live tamper demo (terminal)</h2>
+      <p class="small muted">Run this in a terminal to change one stored ballot directly in PostgreSQL (bypassing every API), then click <b>Verify</b> again.</p>
+      <div class="small muted">1 · Tamper</div><div class="cmd"><code id="tamperCmd"></code><button class="btn sm" onclick="copy($('#tamperCmd').textContent)">Copy</button></div>
+      <div class="small muted mt">2 · Revert</div><div class="cmd"><code id="revertCmd"></code><button class="btn sm" onclick="copy($('#revertCmd').textContent)">Copy</button></div>
+      <p class="small muted mt">Pick an election on the left to fill in the commands.</p></div></div>`;
+  const r = await api("GET", "/elections?size=100");
+  const els = r.data?.content || [];
+  $("#aEl").innerHTML = `<option value="">— choose election —</option>` + els.map(e => `<option value="${e.electionId}">#${e.electionId} · ${esc(e.title)}</option>`).join("");
+  const setCmds = () => {
+    const id = $("#aEl").value || "<ID>";
+    const sql = s => `PGPASSWORD=postgres psql -h localhost -p 5433 -U postgres -d civicvote_voting -c "UPDATE votes SET cast_at = cast_at ${s} interval '1 second' WHERE id = (SELECT min(id) FROM votes WHERE election_id = ${id})"`;
+    $("#tamperCmd").textContent = sql("+"); $("#revertCmd").textContent = sql("-");
+  };
+  setCmds();
+  $("#aEl").onchange = setCmds;
+  $("#aRun").onclick = async () => {
+    const id = $("#aEl").value; if (!id) return toast("Choose an election", "warn");
+    const a = await api("GET", `/votes/audit/${id}`);
+    if (!a.ok) { $("#aBox").innerHTML = `<div class="callout bad">${esc(errorText(a))}</div>`; return; }
+    const d = a.data;
+    $("#aBox").innerHTML = `<div class="callout ${d.chainValid ? "ok" : "bad"}"><b>${d.chainValid ? "✔ Ledger intact" : "✖ TAMPERING DETECTED"}</b><div>${esc(d.message)}</div></div>
+      <table class="mt"><tbody><tr><td class="muted">Total ballots</td><td>${d.totalVotes}</td></tr><tr><td class="muted">Verified</td><td>${d.verifiedVotes}</td></tr>
+      <tr><td class="muted">Legacy (pre-ledger)</td><td>${d.legacyUnhashedVotes}</td></tr><tr><td class="muted">First invalid vote</td><td>${d.firstInvalidVoteId ?? "—"}</td></tr>
+      <tr><td class="muted">Chain head</td><td class="mono break small">${esc(d.headHash)}</td></tr></tbody></table>`;
+  };
+  $("#aCount").onclick = async () => {
+    const id = $("#aEl").value; if (!id) return toast("Choose an election", "warn");
+    const c = await api("GET", `/votes/election/${id}/count`);
+    if (!c.ok) { $("#aBox").innerHTML = `<div class="callout bad">${esc(errorText(c))}</div>`; return; }
+    $("#aBox").innerHTML = `<div class="callout">Total ballots in the voting ledger: <b>${c.data.totalVotes}</b></div>
+      <table class="mt"><thead><tr><th>Candidate id</th><th>Ballots</th></tr></thead><tbody>${Object.entries(c.data.votesByCandidate).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("") || `<tr><td colspan="2" class="muted">No ballots</td></tr>`}</tbody></table>`;
+  };
+}
+
+// ======================================================================
+// VIEW: Users (R3)
+// ======================================================================
+const US = { page: 0, search: "", role: "" };
+async function users() {
+  $("#view").innerHTML = `<h1>User management</h1>
+    <p class="sub">ADMIN-only CRUD (<code>@PreAuthorize("hasRole('ADMIN')")</code>). Guard rails: you can't demote, disable or delete yourself, and the last active admin is protected (422).</p>`;
+  if (needAdmin("User management")) return;
+  $("#view").innerHTML += `<div class="card"><div class="row spread mb"><div class="row">
+      <select id="uRole" style="width:auto"><option value="">All roles</option><option>ADMIN</option><option>VOTER</option></select>
+      <input id="uSearch" placeholder="Search name or email" style="width:220px" value="${esc(US.search)}"></div><div class="row small muted" id="uPager"></div></div>
+    <div id="uTable"><div class="empty">Loading…</div></div></div>`;
+  $("#uRole").value = US.role;
+  $("#uRole").onchange = e => { US.role = e.target.value; US.page = 0; loadUsers(); };
+  let deb; $("#uSearch").oninput = e => { clearTimeout(deb); deb = setTimeout(() => { US.search = e.target.value; US.page = 0; loadUsers(); }, 300); };
+  loadUsers();
+}
+async function loadUsers() {
+  const q = new URLSearchParams({ page: US.page, size: 10 });
+  if (US.role) q.set("role", US.role); if (US.search) q.set("search", US.search);
+  const r = await api("GET", `/users?${q}`); const box = $("#uTable"); if (!box) return;
+  if (!r.ok) { box.innerHTML = `<div class="callout warn">${esc(errorText(r))}</div>`; return; }
+  const p = r.data;
+  $("#uPager").innerHTML = `<button class="btn sm" ${p.first ? "disabled" : ""} onclick="US.page--;loadUsers()">‹</button> page ${p.page + 1} of ${Math.max(p.totalPages, 1)} · ${p.totalElements} users <button class="btn sm" ${p.last ? "disabled" : ""} onclick="US.page++;loadUsers()">›</button>`;
+  box.innerHTML = `<table><thead><tr><th>#</th><th>User</th><th>Role</th><th>Status</th><th>Last login</th><th></th></tr></thead><tbody>
+    ${p.content.map(u => `<tr><td class="mono">${u.userId}</td><td><b>${esc(u.username)}</b><div class="small muted">${esc(u.email)}</div></td>
+      <td>${statusPill(u.role)}</td><td>${u.enabled ? statusPill("UP").replace("UP", "ENABLED") : `<span class="pill s-bad">DISABLED</span>`}</td>
+      <td class="small">${fmtDate(u.lastLoginAt)}</td>
+      <td><div class="row"><button class="btn sm" onclick="setRole(${u.userId},'${u.role === "ADMIN" ? "VOTER" : "ADMIN"}')">${u.role === "ADMIN" ? "Make voter" : "Make admin"}</button>
+        <button class="btn sm" onclick="setEnabled(${u.userId},${!u.enabled})">${u.enabled ? "Disable" : "Enable"}</button>
+        <button class="btn sm danger" onclick="deleteUser(${u.userId})">Delete</button></div></td></tr>`).join("")}</tbody></table>`;
+}
+async function setRole(id, role) { if (notify(await api("PATCH", `/users/${id}/role`, { role }), `Role changed to ${role}`)) loadUsers(); }
+async function setEnabled(id, enabled) { if (notify(await api("PATCH", `/users/${id}/status`, { enabled }), enabled ? "Account enabled" : "Account disabled")) loadUsers(); }
+async function deleteUser(id) { if (confirm(`Delete user #${id}?`) && notify(await api("DELETE", `/users/${id}`), "User deleted (204)")) loadUsers(); }
+
+// ======================================================================
+// VIEW: Rubric live checks
+// ======================================================================
+const T = { running: false, rows: [] };
+function hex64(s) { return /^[0-9a-f]{64}$/.test(s || ""); }
+function buildChecks() {
+  const now = Date.now();
+  const iso = ms => localISO(new Date(now + ms));
+  const C = {};
+  const as = who => ({ token: C[who]?.token ?? null });
+  const check = (rubric, name, expect, run, extra) => ({ rubric, name, expect, run, extra });
+  return { C, list: [
+    // ---------- setup ----------
+    check("SETUP", "Sign in as bootstrap ADMIN", 200, () => api("POST", "/auth/login", ADMIN, { token: null }), r => { C.admin = r.data; return true; }),
+    check("SETUP", "Register voter A", 201, () => api("POST", "/auth/register", { username: `va_${C.ts}`, email: `va_${C.ts}@civicvote.edu`, password: "VoterPass123!" }, { token: null }), r => { C.va = r.data; return true; }),
+    check("SETUP", "Register voter B", 201, () => api("POST", "/auth/register", { username: `vb_${C.ts}`, email: `vb_${C.ts}@civicvote.edu`, password: "VoterPass123!" }, { token: null }), r => { C.vb = r.data; return true; }),
+    check("SETUP", "Create ACTIVE election", 201, () => api("POST", "/elections", { title: `Check Election ${C.ts}`, startDate: iso(-300000), endDate: iso(7 * 864e5) }, as("admin")), r => { C.eid = r.data.electionId; return true; }),
+    check("SETUP", "Add candidate 1", 201, () => api("POST", `/elections/${C.eid}/candidates`, { candidateName: "Candidate One" }, as("admin")), r => { C.c1 = r.data.candidateId; return true; }),
+    check("SETUP", "Add candidate 2", 201, () => api("POST", `/elections/${C.eid}/candidates`, { candidateName: "Candidate Two" }, as("admin")), r => { C.c2 = r.data.candidateId; return true; }),
+    // ---------- R1 ----------
+    check("R1", "All 5 services registered in Eureka, UP, healthy", 200, () => api("GET", "/system/services"), r => {
+      const bad = SERVICES.filter(id => !(r.data || []).some(s => s.serviceId === id && s.instances.some(i => i.eurekaStatus === "UP" && i.health === "UP")));
+      return bad.length ? `Not UP: ${bad.join(", ")}` : true;
+    }),
+    check("R1", "Gateway routes by service id (lb://) and returns X-Correlation-Id", 200, () => api("GET", "/elections?size=1", undefined, as("admin")), r => r.corr ? true : "missing X-Correlation-Id"),
+    check("R1", "Cross-service call: Voting → Election via Feign (candidate check)", 422, () => api("POST", "/votes", { electionId: C.eid, candidateId: 999999 }, as("va"))),
+    // ---------- R2 ----------
+    check("R2", "POST create → 201 Created + Location header + envelope", 201, () => api("POST", "/elections", { title: `Upcoming Check ${C.ts}`, startDate: iso(3 * 864e5), endDate: iso(4 * 864e5) }, as("admin")),
+      r => { C.fid = r.data?.electionId; return r.location && r.body?.success === true ? true : "missing Location/envelope"; }),
+    check("R2", "GET paged + filtered list", 200, () => api("GET", "/elections?status=ACTIVE&page=0&size=5&sort=id,desc", undefined, as("va")), r => Array.isArray(r.data?.content) && "totalElements" in r.data ? true : "no page object"),
+    check("R2", "Validation errors → 400 with field map", 400, () => api("POST", "/elections", { title: "", startDate: iso(864e5), endDate: iso(0) }, as("admin")), r => r.errors ? true : "no errors map"),
+    check("R2", "Malformed JSON → 400", 400, () => api("POST", "/elections", '{"title": broken', as("admin"))),
+    check("R2", "Wrong Content-Type → 415", 415, () => api("POST", "/elections", "hello", { ...as("admin"), contentType: "text/plain" })),
+    check("R2", "Non-numeric id → 400", 400, () => api("GET", "/elections/abc", undefined, as("va"))),
+    check("R2", "Negative id (@Positive) → 400", 400, () => api("GET", "/elections/-5", undefined, as("va"))),
+    check("R2", "Unknown resource → 404", 404, () => api("GET", "/elections/99999999", undefined, as("va"))),
+    check("R2", "Duplicate title → 409 Conflict", 409, () => api("POST", "/elections", { title: `Check Election ${C.ts}`, startDate: iso(0), endDate: iso(864e5) }, as("admin"))),
+    check("R2", "PATCH partial update → 200 (version increments)", 200, async () => { const r = await api("PATCH", `/elections/${C.eid}`, { description: "patched" }, as("admin")); C.v1 = r.data?.version; return r; },
+      r => r.data?.description === "patched" ? true : "description not updated"),
+    check("R2", "DELETE upcoming election → 204 No Content", 204, () => api("DELETE", `/elections/${C.fid}`, undefined, as("admin"))),
+    // ---------- R3 ----------
+    check("R3", "No token → 401", 401, () => api("GET", "/elections", undefined, { token: null })),
+    check("R3", "Forged JWT → 401", 401, () => api("GET", "/elections", undefined, { token: "eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiQURNSU4ifQ.forged" })),
+    check("R3", "Wrong password → 401 (generic message)", 401, () => api("POST", "/auth/login", { email: ADMIN.email, password: "WrongPassword1" }, { token: null })),
+    check("R3", "Self-register as ADMIN → 403 (no privilege escalation)", 403, () => api("POST", "/auth/register", { username: `hx_${C.ts}`, email: `hx_${C.ts}@x.edu`, password: "Hacker123!", role: "ADMIN" }, { token: null })),
+    check("R3", "VOTER creates election → 403", 403, () => api("POST", "/elections", { title: `Hack ${C.ts}`, startDate: iso(0), endDate: iso(864e5) }, as("va"))),
+    check("R3", "VOTER + forged 'X-User-Role: ADMIN' → still 403", 403, () => api("POST", "/elections", { title: `Hack2 ${C.ts}`, startDate: iso(0), endDate: iso(864e5) }, { ...as("va"), headers: { "X-User-Role": "ADMIN" } })),
+    check("R3", "Ballot stuffing: POST /results/vote from outside → 403", 403, () => api("POST", "/results/vote", { electionId: C.eid, candidateId: C.c1 }, as("admin"))),
+    check("R3", "VOTER lists all users → 403", 403, () => api("GET", "/users", undefined, as("va"))),
+    check("R3", "VOTER reads another user's profile → 403", 403, () => api("GET", `/users/${C.vb.userId}`, undefined, as("va"))),
+    check("R3", "VOTER reads own profile → 200", 200, () => api("GET", `/users/${C.va.userId}`, undefined, as("va"))),
+    check("R3", "ADMIN tries to vote → 403 (separation of duties)", 403, () => api("POST", "/votes", { electionId: C.eid, candidateId: C.c1 }, as("admin"))),
+    // ---------- R4 ----------
+    check("R4", "Duplicate candidate name (DB unique constraint) → 409", 409, () => api("POST", `/elections/${C.eid}/candidates`, { candidateName: "candidate one" }, as("admin"))),
+    check("R4", "Remove candidate while ACTIVE → 409", 409, () => api("DELETE", `/elections/${C.eid}/candidates/${C.c2}`, undefined, as("admin"))),
+    check("R4", "Optimistic lock: second PATCH bumps @Version", 200, () => api("PATCH", `/elections/${C.eid}`, { description: "patched again" }, as("admin")), r => r.data?.version > C.v1 ? true : `version ${C.v1} → ${r.data?.version}`),
+    check("R4", "Voter A votes (forged X-User-Id ignored) → 201 + SHA-256 receipt", 201, () => api("POST", "/votes", { electionId: C.eid, candidateId: C.c1 }, { ...as("va"), headers: { "X-User-Id": "1" } }), r => hex64(r.data?.receipt) ? true : "no 64-hex receipt"),
+    check("R4", "Voter A votes again → 409 (one voter, one vote)", 409, () => api("POST", "/votes", { electionId: C.eid, candidateId: C.c2 }, as("va"))),
+    check("R4", "Voter B votes → 201", 201, () => api("POST", "/votes", { electionId: C.eid, candidateId: C.c2 }, as("vb"))),
+    check("R4", "Voter A's ballot is stored under A's id (from JWT)", 200, () => api("GET", "/votes/me", undefined, as("va")), r => (r.data || []).some(v => v.electionId === C.eid) ? true : "vote not found for voter A"),
+    check("R4", "VOTER results while ACTIVE → 403 (published after close)", 403, () => api("GET", `/results/${C.eid}`, undefined, as("va"))),
+    check("R4", "ADMIN live summary: atomic tally = 2 votes", 200, () => api("GET", `/results/${C.eid}/summary`, undefined, as("admin")), r => r.data?.totalVotes === 2 ? true : `total ${r.data?.totalVotes}`),
+    check("R4", "Audit: hash chain verifies (2 ballots)", 200, () => api("GET", `/votes/audit/${C.eid}`, undefined, as("admin")), r => r.data?.chainValid && r.data?.verifiedVotes === 2 ? true : r.data?.message),
+  ]};
+}
+function tests() {
+  $("#view").innerHTML = `<div class="row spread"><div><h1>Rubric live checks</h1>
+      <p class="sub">Runs each rubric claim against the running microservices with fresh test data (new voters + elections). Click any row to see the exact request result.</p></div>
+      <button class="btn primary" id="runAll">${T.running ? "Running…" : "Run all checks"}</button></div>
+    <div class="card mb" id="tSummary">${summaryHtml()}</div>
+    <div id="tTable">${tableHtml()}</div>`;
+  $("#runAll").onclick = runChecks;
+  $("#runAll").disabled = T.running;
+}
+function summaryHtml() {
+  if (!T.rows.length) return `<span class="muted">Not run yet. Takes about 5–10 seconds.</span>`;
+  const done = T.rows.filter(r => r.state !== "pending"), pass = T.rows.filter(r => r.state === "pass").length;
+  const total = T.rows.filter(r => r.rubric !== "SETUP").length, passR = T.rows.filter(r => r.rubric !== "SETUP" && r.state === "pass").length;
+  return `<div class="row spread"><div><span class="stat">${passR}/${total}</span> <span class="muted">rubric checks passed</span></div>
+    <span class="pill ${pass === done.length ? "s-ok" : "s-bad"}">${done.length === T.rows.length ? (pass === T.rows.length ? "ALL PASSED" : "FAILURES") : "RUNNING"}</span></div>
+    <div class="bar mt"><i style="width:${Math.round(done.length / T.rows.length * 100)}%"></i></div>`;
+}
+function tableHtml() {
+  if (!T.rows.length) return "";
+  const groups = { SETUP: "Setup", R1: "R1 · Service discovery & resilience", R2: "R2 · REST API, status codes, validation", R3: "R3 · Security & role-based access", R4: "R4 · Database, transactions, audit ledger" };
+  return Object.entries(groups).map(([k, title]) => {
+    const rows = T.rows.filter(r => r.rubric === k);
+    return `<div class="card mb"><h2>${title}</h2><table><thead><tr><th></th><th>Check</th><th>Expected</th><th>Actual</th><th>Time</th></tr></thead><tbody>
+      ${rows.map(r => `<tr class="check-row" style="cursor:pointer" onclick="showCheck(${T.rows.indexOf(r)})">
+        <td>${r.state === "pass" ? `<span class="pill s-ok">✔</span>` : r.state === "fail" ? `<span class="pill s-bad">✖</span>` : `<span class="pill s-muted">…</span>`}</td>
+        <td>${esc(r.name)}${r.note ? `<div class="small" style="color:var(--bad)">${esc(r.note)}</div>` : ""}</td>
+        <td>${codePill(r.expect)}</td><td>${r.res ? codePill(r.res.status) : ""}</td><td class="muted small">${r.res ? r.res.ms + " ms" : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  }).join("");
+}
+function showCheck(i) {
+  const r = T.rows[i]; if (!r.res) return;
+  openDialog(`<h2>${esc(r.name)}</h2><div class="row">${codePill(r.res.status)}<span class="muted small">expected ${r.expect} · ${r.res.ms} ms ${r.res.corr ? "· X-Correlation-Id " + esc(r.res.corr) : ""}</span></div>
+    ${r.res.location ? `<p class="small">Location: <code>${esc(r.res.location)}</code></p>` : ""}
+    <pre>${esc(typeof r.res.body === "string" ? r.res.body : JSON.stringify(r.res.body, null, 2))}</pre><div class="row mt"><button class="btn" onclick="dlg.close()">Close</button></div>`);
+}
+async function runChecks() {
+  if (T.running) return;
+  T.running = true;
+  const { C, list } = buildChecks();
+  C.ts = String(Date.now()).slice(-6);
+  T.rows = list.map(c => ({ ...c, state: "pending" }));
+  const refresh = () => { if (route() === "tests") { $("#tSummary").innerHTML = summaryHtml(); $("#tTable").innerHTML = tableHtml(); } };
+  if (route() === "tests") tests();
+  for (const row of T.rows) {
+    try {
+      const res = await row.run();
+      row.res = res;
+      let ok = res.status === row.expect, note = "";
+      if (ok && row.extra) { const x = row.extra(res); if (x !== true) { ok = false; note = String(x); } }
+      if (!ok && !note) note = res.message || "";
+      row.state = ok ? "pass" : "fail"; row.note = ok ? "" : note;
+      if (!ok && row.rubric === "SETUP") { refresh(); toast("Setup failed — are all services running?\n" + note, "bad"); break; }
+    } catch (e) { row.state = "fail"; row.note = e.message; }
+    refresh();
+  }
+  T.rows.filter(r => r.state === "pending").forEach(r => { r.state = "fail"; r.note = "skipped"; });
+  T.running = false;
+  if (route() === "tests") tests();
+  const failed = T.rows.filter(r => r.state === "fail").length;
+  toast(failed ? `${failed} check(s) failed — click a row for details` : "All rubric checks passed ✔", failed ? "bad" : "ok");
+}
+
+// ======================================================================
+// Boot
+// ======================================================================
+$("#sessionSelect").onchange = e => useSession(e.target.value ? S.sessions[e.target.value] : null);
+$("#adminQuick").onclick = async () => notify(await login(ADMIN.email, ADMIN.password), "Signed in as ADMIN");
+$("#demoSetupBtn").onclick = demoSetup;
+$("#logoutBtn").onclick = () => { useSession(null); toast("Signed out"); };
+$("#consoleHead").onclick = e => {
+  if (e.target.id === "consoleClear") { S.logs = []; renderConsole(); return; }
+  const c = $("#console"); c.classList.toggle("closed");
+  $("#consoleToggle").textContent = c.classList.contains("closed") ? "▲ show" : "▼ hide";
+};
+window.addEventListener("hashchange", render);
+renderTopbar(); renderConsole(); render();
+</script>
 </body>
 </html>
-

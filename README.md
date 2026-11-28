@@ -58,5 +58,7 @@ See **[civicvote/docs/REVIEW-1-RUBRIC-IMPLEMENTATION.md](civicvote/docs/REVIEW-1
 
 - Default admin (seeded at startup): `admin@civicvote.edu` / `AdminPass123!` — public registration creates VOTER accounts only.
 - All responses use one envelope: `{success, status, message, data | errors, path, timestamp}`.
-- Live demo: `cd civicvote && ./demo.sh` (add `DEMO_TAMPER=1` to show vote-ledger tamper detection).
+- **Run it:** `cd civicvote && ./dev-db.sh start && mvn -B clean package -DskipTests && ./start-all.sh`, then open http://localhost:8080
+- Presenter script for the review: [civicvote/docs/REVIEW-1-DEMO-SCRIPT.md](civicvote/docs/REVIEW-1-DEMO-SCRIPT.md)
+- Terminal demo: `cd civicvote && ./demo.sh` (add `DEMO_TAMPER=1` to show vote-ledger tamper detection).
 - Team workflow: [CONTRIBUTING.md](CONTRIBUTING.md) · CI: `.github/workflows/ci.yml`
