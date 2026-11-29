@@ -16,7 +16,8 @@ spring:
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOriginPatterns: "*"
+            # Comma-separated origins; set CORS_ALLOWED_ORIGINS=https://your-domain in production
+            allowedOriginPatterns: ${CORS_ALLOWED_ORIGINS:*}
             allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
             allowedHeaders: "*"
             exposedHeaders: [Location, X-Correlation-Id, X-Served-By, WWW-Authenticate]
