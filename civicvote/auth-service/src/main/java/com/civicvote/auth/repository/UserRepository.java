@@ -42,8 +42,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
             + "OR LOWER(u.email) LIKE LOWER(CONCAT('%', :term, '%'))")
     Page<User> search(@Param("term") String term, Pageable pageable);
 
-    /** Bulk update without loading the entity (used on every successful login). */
-    @Modifying(clearAutomatically = true)
+    /**
+     * Bulk update without loading the entity (used on every successful login).
+     * flushAutomatically: pending entity changes in the same transaction (e.g. marking an OTP code as
+     * consumed) are written BEFORE the persistence context is cleared — otherwise they would be lost.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE User u SET u.lastLoginAt = :time WHERE u.id = :id")
     int updateLastLogin(@Param("id") Long id, @Param("time") LocalDateTime time);
 }

@@ -42,6 +42,7 @@ class AuthControllerTest {
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
     @MockBean private AuthService authService;
+    @MockBean private com.civicvote.auth.otp.OtpService otpService;
 
     @Test
     @DisplayName("[201] Register returns envelope, token and Location header")
@@ -145,5 +146,27 @@ class AuthControllerTest {
         mockMvc.perform(get("/auth/login").header("Authorization", TestJwt.bearer(1L, "VOTER")))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.status").value(405));
+    }
+
+    @Test
+    @DisplayName("[202] OTP request is public and returns the generic envelope")
+    void otpRequest_Returns202() throws Exception {
+        when(otpService.requestCode("alice@civicvote.edu"))
+                .thenReturn(new com.civicvote.auth.dto.OtpRequestResponse("email", 300, 30, null));
+        mockMvc.perform(post("/auth/otp/request").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"alice@civicvote.edu\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.expiresInSeconds").value(300))
+                .andExpect(jsonPath("$.data.devCode").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("[400] OTP verify validates the 6-digit format before touching the service")
+    void otpVerify_BadCode_Returns400() throws Exception {
+        mockMvc.perform(post("/auth/otp/verify").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"alice@civicvote.edu\",\"code\":\"12x\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.code").exists());
+        org.mockito.Mockito.verifyNoInteractions(otpService);
     }
 }

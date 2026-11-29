@@ -21,6 +21,15 @@ spring:
         format_sql: true
     database-platform: org.hibernate.dialect.PostgreSQLDialect
 
+  # SMTP for OTP e-mails — leave MAIL_HOST unset to use the dev/log delivery instead
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties.mail.smtp.auth: true
+    properties.mail.smtp.starttls.enable: true
+
   data:
     web:
       pageable:
@@ -50,6 +59,9 @@ management:
   endpoint:
     health:
       show-details: always
+  health:
+    mail:
+      enabled: false               # SMTP is optional (OTP falls back to dev delivery); never mark the service DOWN for it
 
 # ---------------- Security ----------------
 jwt:
@@ -62,6 +74,15 @@ jwt:
 # provisioned here at startup (only if no admin exists); further admins are
 # created / promoted by an existing admin through /users.
 app:
+  # Passwordless sign-in with a one-time code (OTP)
+  otp:
+    length: 6
+    ttl-seconds: 300                 # code valid for 5 minutes
+    max-attempts: 5                  # then the code is locked and a new one must be requested
+    resend-cooldown-seconds: 30
+    # DEV / DEMO ONLY: return the code in the API response because no mail server is configured.
+    # Set OTP_DEV_MODE=false in production and configure SMTP (spring.mail.*) so codes are e-mailed.
+    expose-in-response: ${OTP_DEV_MODE:true}
   bootstrap-admin:
     username: ${BOOTSTRAP_ADMIN_USERNAME:admin}
     email: ${BOOTSTRAP_ADMIN_EMAIL:admin@civicvote.edu}

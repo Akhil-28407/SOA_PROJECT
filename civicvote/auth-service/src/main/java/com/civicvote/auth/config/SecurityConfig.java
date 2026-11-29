@@ -51,7 +51,8 @@ public class SecurityConfig {
                 .authenticationEntryPoint(restSecurityHandlers)
                 .accessDeniedHandler(restSecurityHandlers))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/refresh").permitAll()
+                .requestMatchers(HttpMethod.POST, "/auth/register", "/auth/login", "/auth/refresh",
+                        "/auth/otp/request", "/auth/otp/verify").permitAll()
                 .requestMatchers(HttpMethod.GET, "/auth/validate").permitAll()
                 .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
                 .requestMatchers("/auth/me", "/users/me", "/users/me/**").authenticated()

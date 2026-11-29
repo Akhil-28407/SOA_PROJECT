@@ -63,7 +63,7 @@ public class AuthService {
         User user = new User(request.getUsername(), email,
                 passwordEncoder.encode(request.getPassword()), Role.VOTER);
         User saved = userRepository.save(user);
-        return toAuthResponse(saved);
+        return issueTokens(saved);
     }
 
     /** Login: generic error message for unknown email AND wrong password (prevents user enumeration). */
@@ -80,7 +80,7 @@ public class AuthService {
         }
 
         userRepository.updateLastLogin(user.getId(), LocalDateTime.now());
-        return toAuthResponse(user);
+        return issueTokens(user);
     }
 
     /**
@@ -101,7 +101,7 @@ public class AuthService {
         if (!user.isEnabled()) {
             throw new AccountDisabledException("Account is disabled. Contact an administrator.");
         }
-        return toAuthResponse(user);
+        return issueTokens(user);
     }
 
     /** Token introspection used by other services / the gateway for debugging. */
@@ -124,7 +124,8 @@ public class AuthService {
                 .orElseThrow(() -> new ResourceNotFoundException("User no longer exists"));
     }
 
-    private AuthResponse toAuthResponse(User user) {
+    /** Issues a fresh access + refresh token pair for the user (shared by password, OTP and refresh flows). */
+    public AuthResponse issueTokens(User user) {
         String token = jwtUtil.generateToken(user.getId(), user.getEmail(), user.getUsername(), user.getRole().name());
         AuthResponse response = new AuthResponse(token, jwtUtil.getExpirationMs(), user.getId(),
                 user.getUsername(), user.getEmail(), user.getRole().name());

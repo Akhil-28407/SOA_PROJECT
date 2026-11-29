@@ -29,8 +29,9 @@ import java.util.Set;
 public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
 
     private static final Set<String> PUBLIC_PATHS = Set.of(
-            "/auth/login", "/auth/register", "/auth/refresh", "/auth/validate",
-            "/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/validate");
+            "/auth/login", "/auth/register", "/auth/refresh", "/auth/validate", "/auth/otp/request", "/auth/otp/verify",
+            "/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/validate",
+            "/api/auth/otp/request", "/api/auth/otp/verify");
 
     /** Service-to-service endpoints that must never be reachable through the gateway. */
     private static final List<String> INTERNAL_PATHS = List.of("/results/vote", "/api/results/vote");
